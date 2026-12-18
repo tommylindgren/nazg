@@ -254,6 +254,7 @@ namespace nazg
             switch (fill)
             {
             case KeyFill::Neutral:
+            case KeyFill::Tint:     // a tint's face is BoardColours::Tinted()'s; where only the class is asked, the alpha
             case KeyFill::Alpha:    return t.alpha;
             case KeyFill::Modifier: return t.modifier;
             case KeyFill::Accent:   return t.accentCap;
@@ -267,6 +268,15 @@ namespace nazg
             const ImU32  face = ImGui::ColorConvertFloat4ToU32(
                 ImVec4(cold.x + (hot.x - cold.x) * s, cold.y + (hot.y - cold.y) * s, cold.z + (hot.z - cold.z) * s, 1.0f));
             return { face, s > 0.5f ? Hex(0xffffff) : t.alpha.legend };
+        }
+
+        Keycap Tinted(uint32_t rgb)
+        {
+            const float r = static_cast<float>((rgb >> 16) & 0xFF), g = static_cast<float>((rgb >> 8) & 0xFF),
+                        b = static_cast<float>(rgb & 0xFF);
+            // Black on a light face, white on a dark one: the perceived brightness, half way.
+            const float brightness = 0.299f * r + 0.587f * g + 0.114f * b;
+            return { Hex(rgb), brightness > 140.0f ? Hex(0x101010) : Hex(0xffffff) };
         }
 
         ImU32 Legend(LegendInk ink, KeyFill fill)

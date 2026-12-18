@@ -123,6 +123,28 @@ namespace
         Check(NamesOf(nazg::PlanSections(keyboard)).size() == 4, "no analog matrix, no Switches");
     }
 
+    // A board whose firmware has the layer colours module (layer-colours.md): the section in the Board group.
+    void TestLayerColoursBoard()
+    {
+        std::printf("a board with the layer colours module\n");
+
+        Keyboard keyboard;
+        keyboard.report.isVial          = true;
+        keyboard.report.macroCount      = 16;
+        keyboard.report.hasLayerColours = true;
+
+        const std::vector<PlannedSection> sections = nazg::PlanSections(keyboard);
+        Check(NamesOf(sections) == std::vector<std::string>{ "Keymap", "Macros", "Layer colours", "Device" },
+              "Layer colours in the Board group, before Device");
+        const auto found = std::find_if(sections.begin(), sections.end(),
+                                        [](const PlannedSection& section) { return section.kind == SectionKind::LayerColours; });
+        Check(found != sections.end() && found->group == SectionGroup::Board && found->icon == Icon::Sparkles,
+              "in the Board group, with the sparkles");
+
+        keyboard.report.hasLayerColours = false;
+        Check(NamesOf(nazg::PlanSections(keyboard)).size() == 3, "a board that does not answer has none");
+    }
+
     // NEVEREST 60: VIA's sections, then cipulot's eight menus in the definition's order.
     void TestViaBoardWithMenus()
     {
@@ -206,6 +228,7 @@ int main()
     TestViaBoardWithMenus();
     TestLeydenJarBoard();
     TestKeychronHallEffectBoard();
+    TestLayerColoursBoard();
     TestMenuIcons();
     TestMonograms();
 

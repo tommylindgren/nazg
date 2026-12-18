@@ -105,6 +105,12 @@ namespace nazg
         // which under-report (keychron-commands.md, "Implications", 1).
         bool hasKeychronAnalogMatrix = false;
 
+        // The board answers the layer colours command (adapters/layercolours, 0xB0) -- a firmware module that
+        // lights each LED with the colour painted for the active layer: it gets the Layer colours section.
+        // Asked of Vial boards only, for now: no other firmware has been seen to answer an id it does not know
+        // by anything but 0xFF.
+        bool hasLayerColours = false;
+
         // VIA's keyboard value 4, VIA_FIRMWARE_VERSION -- what a custom menu's conditions call
         // {id_firmware_version}. Read only for a board with custom menus; 0 when it does not answer,
         // as QMK's default.

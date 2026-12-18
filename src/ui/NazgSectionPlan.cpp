@@ -134,6 +134,10 @@ namespace nazg
         if (report.hasKeychronAnalogMatrix)
             sections.push_back({ SectionKind::Switches, SectionGroup::Board, "Switches", Icon::ArrowBarToDown });
 
+        // A firmware module's colours for every LED on every layer (layer-colours.md): found by probing.
+        if (report.hasLayerColours)
+            sections.push_back({ SectionKind::LayerColours, SectionGroup::Board, "Layer colours", Icon::Sparkles });
+
         // The tools, last -- the matrix view joins them after these, on every board. Device
         // on every board (Rico, 2026-10-18), a keymap-only board's column with it. The Leyden Jar's
         // shows whatever the setting (Rico, 2026-10-17): only its boards answer for it.

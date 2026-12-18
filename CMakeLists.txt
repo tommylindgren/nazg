@@ -177,6 +177,8 @@ set(NAZG_CORE_SOURCES
   src/adapters/keychron/NazgKeychronCurve.cpp
   src/adapters/keychron/NazgKeychronCalibration.h
   src/adapters/keychron/NazgKeychronCalibration.cpp
+  src/adapters/layercolours/NazgLayerColoursProtocol.h
+  src/adapters/layercolours/NazgLayerColoursProtocol.cpp
   src/board/NazgBoardLoad.h
   src/board/NazgBoardLoad.cpp
   src/board/NazgDeviceList.h
@@ -194,6 +196,9 @@ set(NAZG_CORE_SOURCES
   src/library/NazgLibraryActions.h
   src/library/NazgLibraryActions.cpp
   src/model/NazgKeyboard.h
+  src/model/NazgLayerColourScheme.h
+  src/model/NazgLayerColourScheme.cpp
+  src/model/NazgUndoStack.h
   src/model/NazgKeyboard.cpp
   src/model/NazgKeycode.h
   src/model/NazgKeycode.cpp
@@ -337,6 +342,8 @@ set(NAZG_SOURCES
   src/ui/NazgLightingSection.cpp
   src/ui/NazgAudioSection.h
   src/ui/NazgAudioSection.cpp
+  src/ui/NazgLayerColoursSection.h
+  src/ui/NazgLayerColoursSection.cpp
   src/ui/NazgSwitchesSection.h
   src/ui/NazgDksEditor.h
   src/ui/NazgDksEditor.cpp
@@ -508,6 +515,10 @@ if(NAZG_BUILD_TESTS)
     nazg_add_test(keychron_socd      tests/KeychronSocdTest.cpp)
     nazg_add_test(keychron_curve     tests/KeychronCurveTest.cpp)
     nazg_add_test(keychron_calibration tests/KeychronCalibrationTest.cpp)
+    nazg_add_test(layer_colours      tests/LayerColoursTest.cpp)
+    nazg_add_test(layer_colour_scheme tests/LayerColourSchemeTest.cpp)
+    nazg_add_test(undo_stack         tests/UndoStackTest.cpp)
+    nazg_add_test(saved_layer_colours tests/SavedLayerColoursTest.cpp)
     nazg_add_test(keychron_recording tests/KeychronRecordingTest.cpp
                   ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/keychron/k10-he-v3-ansi-0ea7-2026-11-08.txt)
     nazg_add_test(key_health         tests/KeyHealthTest.cpp ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/leyden-jar)

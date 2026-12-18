@@ -77,6 +77,11 @@ namespace nazg
         std::vector<size_t>     altRepeatKeys;
         std::vector<uint16_t>   qmkSettings;          // qsids that differ
 
+        // The layer colours (layer-colours.md): the palette's entries, the layers and the switch that differ.
+        std::vector<size_t>  colourPalette;
+        std::vector<size_t>  colourLayers;
+        std::optional<bool>  colourEnabled;
+
         // What the file holds that is not loaded, each said in the review: "the file's keymap has
         // 8 × 16 cells, this keyboard's 8 × 18".
         std::vector<std::string> leftOut;
@@ -92,6 +97,25 @@ namespace nazg
 
     [[nodiscard]] LayoutChanges CompareWithBoard(const BoardContents& board, const SavedLayout& file,
                                                  const Keyboard& keyboard);
+
+    // The parts of a saved layout a user may load by themselves: all of them by default. The keymap takes the
+    // knobs and the layout options with it; the features are the tap dances, combos, key overrides and alt repeat
+    // keys.
+    namespace LoadPart
+    {
+        inline constexpr uint8_t Keymap   = 0x01;
+        inline constexpr uint8_t Macros   = 0x02;
+        inline constexpr uint8_t Features = 0x04;
+        inline constexpr uint8_t Settings = 0x08;
+        inline constexpr uint8_t Colours  = 0x10;
+        inline constexpr uint8_t All      = 0x1F;
+    }
+
+    // `changes` with every part not in `parts` left out -- what is written is what is chosen.
+    [[nodiscard]] LayoutChanges OnlyParts(LayoutChanges changes, uint8_t parts);
+
+    // How many writes one part takes in `changes`.
+    [[nodiscard]] size_t CountOf(const LayoutChanges& changes, uint8_t part) noexcept;
 
     // How a write goes: done of total, what the board did not keep, and what still differs -- every
     // change at the start, each gone once written and kept, so a write stopped half way leaves the

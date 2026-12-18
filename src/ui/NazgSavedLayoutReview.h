@@ -82,6 +82,8 @@ namespace nazg
         Task<void> Read();
         Task<void> Write();
         void       Compare();
+        void       Refresh();     // what is shown and written: the changes of the parts chosen
+        void       DrawParts();   // the choice of what to load
         [[nodiscard]] bool IsOtherKeyboard() const;
         [[nodiscard]] bool IsLocked() const;
 
@@ -105,7 +107,9 @@ namespace nazg
 
         Stage         m_Stage = Stage::Reading;
         BoardContents m_Board;
-        LayoutChanges m_Changes;
+        LayoutChanges m_Changes;   // everything the file differs in
+        LayoutChanges m_Shown;     // of it, the parts chosen: marked on the board, and what Apply writes
+        uint8_t       m_Parts = LoadPart::All;
         Keyboard      m_Preview;
         WriteProgress m_Progress;
         std::string   m_Failure;   // a read or write that failed

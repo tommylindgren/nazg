@@ -4,9 +4,12 @@
 #include "NazgSavedLayoutTransfer.h"
 
 #include <algorithm>
+#include <array>
 #include <set>
 #include <utility>
 
+#include "adapters/NazgProtocolError.h"
+#include "adapters/layercolours/NazgLayerColoursProtocol.h"
 #include "adapters/qmk/NazgQmkKeycodeCodec.h"
 #include "adapters/via/NazgViaKeymap.h"
 #include "adapters/via/NazgViaMacro.h"
@@ -68,8 +71,52 @@ namespace nazg
 
     size_t LayoutChanges::Count() const noexcept
     {
-        return keys.size() + knobs.size() + (layoutOptions ? 1 : 0) + (macros.empty() ? 0 : 1) + tapDances.size() +
-               combos.size() + keyOverrides.size() + altRepeatKeys.size() + qmkSettings.size();
+        return CountOf(*this, LoadPart::All);
+    }
+
+    size_t CountOf(const LayoutChanges& changes, uint8_t part) noexcept
+    {
+        size_t count = 0;
+        if (part & LoadPart::Keymap)
+            count += changes.keys.size() + changes.knobs.size() + (changes.layoutOptions ? 1 : 0);
+        if (part & LoadPart::Macros)
+            count += changes.macros.empty() ? 0 : 1;
+        if (part & LoadPart::Features)
+            count += changes.tapDances.size() + changes.combos.size() + changes.keyOverrides.size() +
+                     changes.altRepeatKeys.size();
+        if (part & LoadPart::Settings)
+            count += changes.qmkSettings.size();
+        if (part & LoadPart::Colours)
+            count += (changes.colourPalette.empty() ? 0 : 1) + changes.colourLayers.size() + (changes.colourEnabled ? 1 : 0);
+        return count;
+    }
+
+    LayoutChanges OnlyParts(LayoutChanges changes, uint8_t parts)
+    {
+        if (!(parts & LoadPart::Keymap))
+        {
+            changes.keys.clear();
+            changes.knobs.clear();
+            changes.layoutOptions.reset();
+        }
+        if (!(parts & LoadPart::Macros))
+            changes.macros.clear();
+        if (!(parts & LoadPart::Features))
+        {
+            changes.tapDances.clear();
+            changes.combos.clear();
+            changes.keyOverrides.clear();
+            changes.altRepeatKeys.clear();
+        }
+        if (!(parts & LoadPart::Settings))
+            changes.qmkSettings.clear();
+        if (!(parts & LoadPart::Colours))
+        {
+            changes.colourPalette.clear();
+            changes.colourLayers.clear();
+            changes.colourEnabled.reset();
+        }
+        return changes;
     }
 
     bool LayoutChanges::NeedsUnlock(const SavedLayout& file) const
@@ -174,6 +221,27 @@ namespace nazg
             for (uint16_t qsid : co_await protocol.ListQmkSettings())
                 if (const size_t width = QmkSettingWidth(qsid); width != 0)
                     layout.qmkSettings[qsid] = co_await protocol.GetQmkSetting(qsid, width);
+
+        // The layer colours, where the firmware has the module: left out of the file if it will not say.
+        if (report.hasLayerColours)
+        {
+            try
+            {
+                layercolours::Protocol    colours(protocol.Channel());
+                const layercolours::Info  info = co_await colours.GetInfo();
+                const layercolours::Colours held = co_await colours.GetColours(info);
+
+                SavedLayerColours saved;
+                for (const layercolours::Hsv& entry : held.palette)
+                    saved.palette.push_back(std::array<uint8_t, 3>{ entry.h, entry.s, entry.v });
+                saved.table   = held.table;
+                saved.enabled = info.enabled;
+                layout.layerColours = std::move(saved);
+            }
+            catch (const ProtocolError&)
+            {
+            }
+        }
 
         co_return board;
     }
@@ -301,6 +369,37 @@ namespace nazg
         if (lacked > 0)
             leftOut.push_back(Plural(lacked, "QMK setting", "QMK settings") + " this keyboard's firmware lacks");
 
+        // The layer colours: by palette entry and by layer, when the file's fit this board's.
+        if (file.layerColours)
+        {
+            const SavedLayerColours& wanted = *file.layerColours;
+            if (!now.layerColours)
+                leftOut.push_back("the file's layer colours: this keyboard has no layer colours module");
+            else
+            {
+                const SavedLayerColours& held = *now.layerColours;
+                bool fits = wanted.palette.size() == held.palette.size() && wanted.table.size() == held.table.size();
+                for (size_t layer = 0; fits && layer < wanted.table.size(); ++layer)
+                    fits = wanted.table[layer].size() == held.table[layer].size();
+                if (!fits)
+                    leftOut.push_back("the file's layer colours are for " + std::to_string(wanted.table.size()) +
+                                      " layers and " + std::to_string(wanted.palette.size()) +
+                                      " palette colours, this keyboard's for " + std::to_string(held.table.size()) +
+                                      " and " + std::to_string(held.palette.size()));
+                else
+                {
+                    for (size_t entry = 0; entry < wanted.palette.size(); ++entry)
+                        if (wanted.palette[entry] != held.palette[entry])
+                            changes.colourPalette.push_back(entry);
+                    for (size_t layer = 0; layer < wanted.table.size(); ++layer)
+                        if (wanted.table[layer] != held.table[layer])
+                            changes.colourLayers.push_back(layer);
+                    if (wanted.enabled && held.enabled && *wanted.enabled != *held.enabled)
+                        changes.colourEnabled = wanted.enabled;
+                }
+            }
+        }
+
         std::erase_if(changes.keys, [&](const KeyChange& key) { return !qmk::EncodeKeycode(key.then, version); });
         std::erase_if(changes.knobs, [&](const KnobChange& knob) { return !qmk::EncodeKeycode(knob.then, version); });
 
@@ -418,6 +517,45 @@ namespace nazg
             else
                 std::erase(left.qmkSettings, qsid);
             ++progress.done;
+        }
+
+        // The layer colours: the palette whole, then each layer that differs, then the switch.
+        if (!changes.colourPalette.empty() || !changes.colourLayers.empty() || changes.colourEnabled)
+        {
+            layercolours::Protocol    colours(protocol.Channel());
+            const layercolours::Info  info   = co_await colours.GetInfo();
+            const SavedLayerColours&  wanted = *file.layerColours;
+
+            if (!changes.colourPalette.empty())
+            {
+                std::vector<layercolours::Hsv> entries;
+                for (const std::array<uint8_t, 3>& entry : wanted.palette)
+                    entries.push_back(layercolours::Hsv{ entry[0], entry[1], entry[2] });
+                co_await colours.SetPalette(info, 0, entries);
+                if (co_await colours.GetPalette(info) != entries)
+                    progress.notKept.push_back("the layer colours' palette");
+                else
+                    left.colourPalette.clear();
+                ++progress.done;
+            }
+            for (size_t layer : changes.colourLayers)
+            {
+                co_await colours.SetLayer(info, layer, 0, wanted.table[layer]);
+                if (co_await colours.GetLayer(info, layer) != wanted.table[layer])
+                    progress.notKept.push_back("the colours of layer " + std::to_string(layer));
+                else
+                    std::erase(left.colourLayers, layer);
+                ++progress.done;
+            }
+            if (changes.colourEnabled)
+            {
+                co_await colours.SetEnabled(*changes.colourEnabled);
+                if ((co_await colours.GetInfo()).enabled != *changes.colourEnabled)
+                    progress.notKept.push_back("the layer colours' switch");
+                else
+                    left.colourEnabled.reset();
+                ++progress.done;
+            }
         }
     }
 }

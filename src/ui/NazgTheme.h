@@ -100,6 +100,9 @@ namespace nazg
         using Keycap = KeycapColours;
 
         [[nodiscard]] Keycap Fill(KeyFill fill, float heat);
+
+        // A keycap of a colour of its own, 0xRRGGBB: the face as given, the legend black or white by what reads.
+        [[nodiscard]] Keycap Tinted(uint32_t rgb);
         [[nodiscard]] ImU32  Legend(LegendInk ink, KeyFill fill);
 
         // A command category's colour on a keycap of this fill -- its band, or its header's text

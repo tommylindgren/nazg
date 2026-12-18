@@ -9,6 +9,7 @@
 
 #include "adapters/NazgProtocolError.h"
 #include "adapters/keychron/NazgKeychronProtocol.h"
+#include "adapters/layercolours/NazgLayerColoursProtocol.h"
 #include "adapters/leydenjar/NazgLeydenJarProtocol.h"
 #include "adapters/via/NazgViaLoader.h"
 #include "adapters/vial/NazgEncoderMap.h"
@@ -101,6 +102,13 @@ namespace nazg
             keychron::Protocol keychron(protocol.Channel());
             if ((co_await keychron.Probe()).has_value())
                 keyboard.report.hasKeychronAnalogMatrix = co_await keychron.SupportsAnalogMatrix();
+
+            // A board with the layer colours module answers 0xB0; every other answers 0xFF. Vial boards only.
+            if (keyboard.report.isVial)
+            {
+                layercolours::Protocol layerColours(protocol.Channel());
+                keyboard.report.hasLayerColours = (co_await layerColours.Probe()).has_value();
+            }
 
             // A board's own menus may hang on its firmware version -- the column leaves out
             // those it is too old for. A board that does not answer is version 0, QMK's default.

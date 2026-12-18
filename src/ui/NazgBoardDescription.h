@@ -87,6 +87,7 @@ namespace nazg
         Accent,
 
         Heat,   // BoardKey::heat, 0 to 1 -- a heat map, overriding the theme while shown
+        Tint,   // BoardKey::tint, a colour of its own -- the layer colours' paint, as the board lights it
     };
 
     // Rule 2 too: states, drawn as an outline or an overlay and never as the fill, so they
@@ -187,6 +188,7 @@ namespace nazg
 
         KeyFill      fill      = KeyFill::Neutral;
         float        heat      = 0.0f;   // with KeyFill::Heat
+        uint32_t     tint      = 0;      // 0xRRGGBB, with KeyFill::Tint; the legend on it is black or white
         uint8_t      marks     = 0;
         KeyCondition condition = KeyCondition::None;
         KeyTie       tie       = KeyTie::None;

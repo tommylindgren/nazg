@@ -76,7 +76,7 @@ namespace nazg
 
     bool SavedLayoutReview::NeedsUnlock() const
     {
-        return m_Changes.NeedsUnlock(m_File);
+        return m_Shown.NeedsUnlock(m_File);
     }
 
     bool SavedLayoutReview::IsLocked() const
@@ -119,7 +119,7 @@ namespace nazg
         {
             HidDeviceChannel channel = co_await HidDeviceChannel::Open(m_Transport, m_Path);
             vial::Protocol   protocol(channel);
-            co_await WriteChanges(protocol, m_Keyboard, m_Board, m_File, m_Changes, m_Progress);
+            co_await WriteChanges(protocol, m_Keyboard, m_Board, m_File, m_Shown, m_Progress);
         }
         catch (const std::exception& failure)
         {
@@ -147,21 +147,28 @@ namespace nazg
     void SavedLayoutReview::Compare()
     {
         m_Changes = CompareWithBoard(m_Board, m_File, m_Keyboard);
+        Refresh();
+    }
+
+    // What the user chose to load, of all the file differs in: marked on the board, shown as the preview, written.
+    void SavedLayoutReview::Refresh()
+    {
+        m_Shown = OnlyParts(m_Changes, m_Parts);
 
         // The preview: the board as the file would leave it.
         m_Preview = m_Keyboard;
-        for (const KeyChange& key : m_Changes.keys)
+        for (const KeyChange& key : m_Shown.keys)
             m_Preview.keymap.Set(key.layer, key.row, key.column, key.then);
-        for (const KnobChange& knob : m_Changes.knobs)
+        for (const KnobChange& knob : m_Shown.knobs)
             (knob.clockwise ? m_Preview.encoderMap[knob.layer][knob.knob].clockwise
                             : m_Preview.encoderMap[knob.layer][knob.knob].counterClockwise) = knob.then;
-        if (m_Changes.layoutOptions)
+        if (m_Shown.layoutOptions)
         {
-            m_Preview.layoutOptions   = *m_Changes.layoutOptions;
-            m_Preview.layoutSelection = DecodeLayoutOptions(*m_Changes.layoutOptions,
+            m_Preview.layoutOptions   = *m_Shown.layoutOptions;
+            m_Preview.layoutSelection = DecodeLayoutOptions(*m_Shown.layoutOptions,
                                                             ParseLayoutGroups(m_Keyboard.definition.layoutLabels));
         }
-        for (size_t slot : m_Changes.tapDances)
+        for (size_t slot : m_Shown.tapDances)
             if (slot < m_Preview.tapDances.size())
                 m_Preview.tapDances[slot] = *m_File.tapDances[slot];
     }
@@ -172,7 +179,7 @@ namespace nazg
     // them (Rico, 2026-10-18); the panel's lines still say what the file changes.
     const LayoutChanges& SavedLayoutReview::Marked() const
     {
-        return m_Stage == Stage::Writing || m_Stage == Stage::Written ? m_Progress.left : m_Changes;
+        return m_Stage == Stage::Writing || m_Stage == Stage::Written ? m_Progress.left : m_Shown;
     }
 
     Strip SavedLayoutReview::DescribeStrip() const
@@ -282,6 +289,8 @@ namespace nazg
 
         DrawHead();
         ImGui::Separator();
+        if (m_Stage == Stage::Review || m_Stage == Stage::Asking)
+            DrawParts();
         DrawLines();
         DrawSays();
         if (m_Stage == Stage::Asking)
@@ -317,7 +326,7 @@ namespace nazg
             if (ImGui::Button("Cancel"))
                 m_Action.cancel = true;
             ImGui::SameLine();
-            ImGui::BeginDisabled(m_Stage != Stage::Review || m_Changes.IsEmpty());
+            ImGui::BeginDisabled(m_Stage != Stage::Review || m_Shown.IsEmpty());
             if (ImGui::Button(apply))
                 m_Action.apply = true;
             ImGui::EndDisabled();
@@ -466,7 +475,80 @@ namespace nazg
                 same();
         }
 
+        if (report.hasLayerColours || m_File.layerColours)
+        {
+            (void)BeginLine("Layer colours");
+            const size_t layers = m_Changes.colourLayers.size(), entries = m_Changes.colourPalette.size();
+            if (!report.hasLayerColours)
+                ColouredText(PanelColour::Warning, "not loaded");
+            else if (!m_File.layerColours)
+                ColouredText(PanelColour::Muted, "none in the file");
+            else if (layers == 0 && entries == 0 && !m_Changes.colourEnabled)
+                same();
+            else
+            {
+                std::vector<std::string> said;
+                if (layers > 0)
+                    said.push_back(Plural(layers, "layer", "layers"));
+                if (entries > 0)
+                    said.push_back(Plural(entries, "palette colour", "palette colours"));
+                if (m_Changes.colourEnabled)
+                    said.push_back(*m_Changes.colourEnabled ? "switched on" : "switched off");
+                ImGui::Text("%s", JoinNames(said).c_str());
+            }
+        }
+
         ImGui::EndTable();
+    }
+
+    // What to load: each part of the file by itself, all of them by default, or one of the common choices. A
+    // part the file changes nothing in is dimmed -- there is nothing to choose.
+    void SavedLayoutReview::DrawParts()
+    {
+        struct Part
+        {
+            uint8_t     bit;
+            const char* name;
+        };
+        static const Part c_Parts[] = {
+            { LoadPart::Keymap, "Keymap and knobs" },
+            { LoadPart::Macros, "Macros" },
+            { LoadPart::Features, "Tap dance, combos, key overrides, alt repeat" },
+            { LoadPart::Settings, "QMK settings" },
+            { LoadPart::Colours, "Layer colours" },
+        };
+
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("Load");
+        for (const Part& part : c_Parts)
+        {
+            const size_t count = CountOf(m_Changes, part.bit);
+            ImGui::SameLine();
+            ImGui::BeginDisabled(count == 0);
+            bool on = (m_Parts & part.bit) != 0;
+            if (ImGui::Checkbox((std::string(part.name) + " (" + std::to_string(count) + ")").c_str(), &on))
+            {
+                m_Parts = static_cast<uint8_t>(on ? (m_Parts | part.bit) : (m_Parts & ~part.bit));
+                Refresh();
+            }
+            ImGui::EndDisabled();
+        }
+
+        ImGui::AlignTextToFramePadding();
+        ColouredText(PanelColour::Muted, "or");
+        const auto choose = [this](const char* label, uint8_t parts)
+        {
+            ImGui::SameLine();
+            if (ImGui::SmallButton(label))
+            {
+                m_Parts = parts;
+                Refresh();
+            }
+        };
+        choose("everything", LoadPart::All);
+        choose("only the keymap", LoadPart::Keymap);
+        choose("only the layer colours", LoadPart::Colours);
+        ImGui::Separator();
     }
 
     // Under the lines: what is not loaded, and why; the lock; what a .vil does not hold.
@@ -502,6 +584,8 @@ namespace nazg
                 ColouredText(PanelColour::Warning, "Not kept by the board: %s.", part.c_str());
         else if (m_Stage == Stage::Review && m_Changes.IsEmpty())
             ColouredText(PanelColour::Muted, "Nothing to write: the board already holds what this file can load.");
+        else if (m_Stage == Stage::Review && m_Shown.IsEmpty())
+            ColouredText(PanelColour::Muted, "Nothing is chosen to load: tick a part above.");
         else if (m_Stage != Stage::Written && m_File.format == SavedLayoutFormat::Via)
             ColouredText(PanelColour::Muted, "Nothing is written before Apply, and only what differs is. A file saved by "
                                              "VIA holds the keymap, knobs and macros only.");

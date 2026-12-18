@@ -355,10 +355,15 @@ namespace nazg
             // A header in its category's colour, solved for this face; the rest in the legend's.
             // Faint on a transparent or KC_NO key.
             const bool faint    = key.fallthrough != Fallthrough::None && !key.keepLegends;
+            const bool tinted   = key.fill == KeyFill::Tint;
+            const ImU32 tintInk = tinted ? BoardColours::Tinted(key.tint).legend : 0;
             const auto colourOf = [&](LegendInk ink, CommandCategory category)
             {
-                ImU32 colour = BoardColours::Category(category, CategoryUse::Text, key.fill, key.heat)
-                                   .value_or(BoardColours::Legend(ink, key.fill));
+                // A colour of the user's own: black or white by what reads on it, the muted ink a little faded.
+                // No category's colour is solved for it.
+                ImU32 colour = tinted ? (ink == LegendInk::Legend ? tintInk : Faded(tintInk, 0.7f))
+                                      : BoardColours::Category(category, CategoryUse::Text, key.fill, key.heat)
+                                            .value_or(BoardColours::Legend(ink, key.fill));
                 if (dimmed)
                     colour = Over(colour, BoardColours::Dimmed());
                 return faint ? FadedFaint(colour) : colour;
@@ -647,7 +652,9 @@ namespace nazg
             const bool hovered = inView && (Contains(p0, p1, mouse) || (hasSecond && Contains(q0, q1, mouse)));
 
             const bool                 isDimmed = (described.marks & Mark::Dimmed) != 0;
-            const BoardColours::Keycap colours  = BoardColours::Fill(described.fill, described.heat);
+            const BoardColours::Keycap colours  = described.fill == KeyFill::Tint
+                                                      ? BoardColours::Tinted(described.tint)
+                                                      : BoardColours::Fill(described.fill, described.heat);
 
             // A VIA knob: a key, round -- the keycap's face, outline and states (ui-design.md, "Knobs").
             if (key.encoderIndex >= 0 && key.encoderDirection < 0)

@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -47,6 +48,17 @@ namespace nazg
         std::string text;
     };
 
+    // The layer colours module's contents (layer-colours.md), kept in the .vil's own "nazg" object: vial-gui
+    // reads only the keys it knows, so a file that holds them opens there as it always did.
+    struct SavedLayerColours
+    {
+        std::vector<std::array<uint8_t, 3>> palette;   // hue, saturation, value
+        std::vector<std::vector<uint8_t>>   table;     // [layer][led]: a palette entry each
+        std::optional<bool>                 enabled;   // lit by layer; none where the file does not say
+
+        bool operator==(const SavedLayerColours&) const = default;
+    };
+
     struct SavedLayout
     {
         SavedLayoutFormat format = SavedLayoutFormat::Vil;
@@ -75,6 +87,9 @@ namespace nazg
         std::vector<std::optional<KeyOverride>>       keyOverrides;
         std::vector<std::optional<AltRepeatKey>>      altRepeatKeys;
         QmkSettings                                   qmkSettings;
+
+        // Only in a file Nazg saved from a board that has the module.
+        std::optional<SavedLayerColours> layerColours;
 
         // What could not be read: the keymap's keys, and the rest in words -- "macro 3".
         std::vector<UnreadableKey> unreadableKeys;

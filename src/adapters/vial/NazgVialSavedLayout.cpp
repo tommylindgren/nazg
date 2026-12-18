@@ -22,6 +22,84 @@ namespace nazg::vial
     {
         using Json = nlohmann::ordered_json;
 
+        // The layer colours module's contents, in the file's "nazg" object: nothing when it is not what Nazg writes
+        // -- a palette of up to sixteen colours, a table of palette entries, every one inside the palette.
+        std::optional<SavedLayerColours> ReadLayerColours(const Json& json)
+        {
+            if (!json.is_object() || !json.contains("palette") || !json.contains("table") || !json["palette"].is_array() ||
+                !json["table"].is_array())
+                return std::nullopt;
+
+            const auto byte = [](const Json& value) -> std::optional<uint8_t>
+            {
+                if (!value.is_number_integer())
+                    return std::nullopt;
+                const int64_t number = value.get<int64_t>();
+                if (number < 0 || number > 255)
+                    return std::nullopt;
+                return static_cast<uint8_t>(number);
+            };
+
+            SavedLayerColours colours;
+            for (const Json& entry : json["palette"])
+            {
+                if (!entry.is_array() || entry.size() != 3)
+                    return std::nullopt;
+                std::array<uint8_t, 3> hsv{};
+                for (size_t part = 0; part < 3; ++part)
+                {
+                    const std::optional<uint8_t> value = byte(entry[part]);
+                    if (!value)
+                        return std::nullopt;
+                    hsv[part] = *value;
+                }
+                colours.palette.push_back(hsv);
+            }
+            if (colours.palette.empty() || colours.palette.size() > 16)
+                return std::nullopt;
+
+            for (const Json& layer : json["table"])
+            {
+                if (!layer.is_array())
+                    return std::nullopt;
+                std::vector<uint8_t> row;
+                for (const Json& led : layer)
+                {
+                    const std::optional<uint8_t> value = byte(led);
+                    if (!value || *value >= colours.palette.size())
+                        return std::nullopt;
+                    row.push_back(*value);
+                }
+                colours.table.push_back(std::move(row));
+            }
+
+            if (json.contains("enabled") && json["enabled"].is_boolean())
+                colours.enabled = json["enabled"].get<bool>();
+            return colours;
+        }
+
+        Json WriteLayerColours(const SavedLayerColours& colours)
+        {
+            Json json;
+            Json palette = Json::array();
+            for (const std::array<uint8_t, 3>& entry : colours.palette)
+                palette.push_back(Json::array({ entry[0], entry[1], entry[2] }));
+            json["palette"] = std::move(palette);
+
+            Json table = Json::array();
+            for (const std::vector<uint8_t>& layer : colours.table)
+            {
+                Json row = Json::array();
+                for (uint8_t led : layer)
+                    row.push_back(led);
+                table.push_back(std::move(row));
+            }
+            json["table"] = std::move(table);
+            if (colours.enabled)
+                json["enabled"] = *colours.enabled;
+            return json;
+        }
+
         constexpr qmk::KeycodeVersion c_Versions[] = {
             qmk::KeycodeVersion::Legacy, qmk::KeycodeVersion::LegacyVia10, qmk::KeycodeVersion::V0_0_1,
             qmk::KeycodeVersion::V0_0_2, qmk::KeycodeVersion::V0_0_3,      qmk::KeycodeVersion::V0_0_4,
@@ -370,6 +448,13 @@ namespace nazg::vial
             layout.productId = Field<uint16_t>(nazg, "product_id", 0xFFFF);
             if (nazg.contains("keycode_version") && nazg["keycode_version"].is_string())
                 rawVersion = VersionNamed(nazg["keycode_version"].get<std::string>());
+            if (nazg.contains("layer_colours"))
+            {
+                if (std::optional<SavedLayerColours> colours = ReadLayerColours(nazg["layer_colours"]))
+                    layout.layerColours = std::move(*colours);
+                else
+                    layout.unreadable.push_back("the layer colours");
+            }
         }
         if (!rawVersion && layout.vialProtocol >= 0)
             rawVersion = KeycodeVersionFor(static_cast<uint32_t>(layout.vialProtocol));
@@ -543,6 +628,8 @@ namespace nazg::vial
 
         // Nazg's own: vial-gui reads only the keys it knows.
         Json nazg;
+        if (layout.layerColours)
+            nazg["layer_colours"] = WriteLayerColours(*layout.layerColours);
         if (layout.vendorId)
             nazg["vendor_id"] = *layout.vendorId;
         if (layout.productId)

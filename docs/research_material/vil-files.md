@@ -132,6 +132,15 @@ the keymap restored and the macros not.
   board's VID:PID (Rico, 2026-10-18), so a VIA board's file (`uid: -1`) can say which board it came
   from, and the keycode version its raw values are numbered in. vial-gui reads only the keys it
   knows, so Nazg's files still load there.
+- **The layer colours** (2026-12-18, layer-colours.md) ride in the same object, for a board whose firmware
+  has the module: `"layer_colours": {"palette": [[h, s, v], ...], "table": [[index, ...], ...], "enabled": bool}`,
+  the table one list of palette entries per layer. Read back only when its shape is right -- at most sixteen
+  colours of three numbers up to 255, every entry inside the palette -- else said unreadable and the rest of the
+  file read as ever. Loading compares them with the board's by palette entry and by layer, and a file with none,
+  as every file vial-gui writes, leaves the board's alone.
+- **Loading a part of a file** (the same day): the review offers the keymap and knobs, the macros, the tap dances
+  and the rest of Vial's features, the QMK settings and the layer colours each by itself, all of them by default;
+  what is unticked is not marked on the board and not written (`OnlyParts()` in board/NazgSavedLayoutTransfer.h).
 - **Reading a raw value**: with Nazg's `keycode_version`, else the keycodes of the file's Vial
   protocol, else of its VIA protocol (vial-gui's VIA files are VIA 9's), else the board's own. A value of an older numbering that the
   codec cannot place is not replayed: it is said, and the board keeps its own.
