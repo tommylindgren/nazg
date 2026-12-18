@@ -394,6 +394,10 @@ namespace nazg
             return;
         }
 
+        // A keyboard that is in the program is answered here, as natively.
+        if (ServiceVirtual(operation))
+            return;
+
         // The chooser touches no device, and must be asked while the click still counts: not queued.
         if (operation->kind == OperationKind::Choose)
         {

@@ -302,6 +302,11 @@ namespace nazg
         }
 
         ImGui::Spacing();
+        action.openFile = ImGui::Button("Open a saved file...");
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        ColouredText(PanelColour::Muted, "work on a keymap with no keyboard connected");
+        ImGui::Spacing();
         if (chosenOnly)
         {
             // Only the chosen boards could be shown: no Show all HID devices.

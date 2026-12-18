@@ -97,6 +97,10 @@ namespace nazg
         // Only in a file Nazg saved from a board that has the module.
         std::optional<SavedLayerColours> layerColours;
 
+        // The keyboard's definition as VIA reads it, in a file Nazg saved from a Vial board or an offline one: what
+        // lets the file be opened with no keyboard. Empty in every other file (vial-gui's have none).
+        std::vector<uint8_t> definitionJson;
+
         // What could not be read: the keymap's keys, and the rest in words -- "macro 3".
         std::vector<UnreadableKey> unreadableKeys;
         std::vector<std::string>   unreadable;

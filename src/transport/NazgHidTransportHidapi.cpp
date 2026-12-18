@@ -174,6 +174,10 @@ namespace nazg
 
     void HidTransport::Submit(OperationPtr operation)
     {
+        // A keyboard that is in the program is answered here, not by the worker.
+        if (m_Running.load() && ServiceVirtual(operation))
+            return;
+
         {
             std::lock_guard<std::mutex> lock(m_Mutex);
 

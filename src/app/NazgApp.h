@@ -28,6 +28,8 @@
 #include "library/NazgLibraryActions.h"
 #include "model/NazgKeyHealth.h"
 #include "model/NazgKeyboard.h"
+#include "model/NazgSavedLayout.h"
+#include "offline/NazgOfflineBoard.h"
 #include "settings/NazgSettings.h"
 #include "transport/NazgHidTransport.h"
 #include "ui/NazgKeycapLegend.h"
@@ -141,6 +143,11 @@ namespace nazg
         // the frame loop, before BeforeFrame(): it tells the sections (Section::InBackground()).
         void OnInFront(bool inFront) { m_InFront = inFront; }
 
+        // A saved layout named on the command line, opened with no keyboard as if chosen on the list. With
+        // `definitionPath` the keyboard's definition is that file, nothing asked -- even for a file that holds one;
+        // without, the file's own, or the box that asks when it holds none.
+        void OpenFile(const std::string& layoutPath, const std::string& definitionPath = {});
+
         // The file dialogs' answers: the files to import; where to export, none when cancelled.
         void OnImportChosen(std::vector<std::string> paths);
         void OnExportChosen(std::optional<std::string> path);
@@ -229,6 +236,12 @@ namespace nazg
             bool        isLayoutNoteWarning = false;
             double      layoutNoteAt        = 0.0;   // ImGui::GetTime() of the save; 0 while saving
 
+            // An offline board: a saved layout opened with no keyboard. `offline` answers the protocol where a
+            // keyboard would, behind a path of its own (offline/NazgOfflineBoard.h); `offlineFile` is the file it
+            // was opened from, the one Save writes.
+            std::shared_ptr<offline::OfflineBoard> offline;
+            std::string                            offlineFile;
+
             // What the board screen shows, Keymap first (ui/NazgSection.h), and the one chosen.
             // Made for the keyboard above once it has loaded, and dropped when a load starts.
             std::vector<std::unique_ptr<Section>> sections;
@@ -257,6 +270,15 @@ namespace nazg
                              std::optional<DefinitionRef> chosen);
         Task<void> LockBoard(std::string path);
         Task<void> SaveLayout(std::string path);
+
+        // A saved layout opened with no keyboard (docs/research_material/offline-boards.md). The file is asked for
+        // on the list; one that holds no definition of its keyboard asks for that too, and is kept meanwhile.
+        void OnOfflineFileChosen(std::optional<std::string> path);
+        [[nodiscard]] std::optional<SavedLayout> ReadOfflineFile(const std::string& path);
+        void OnOfflineDefinitionChosen(const std::vector<std::string>& paths);
+        void OpenOfflineBoard(std::vector<uint8_t> definition, SavedLayout file, const std::string& filePath);
+        bool SaveOfflineFile(const std::string& path);
+        void DrawOfflineDefinitionQuestion();
         Task<void> AddKeyboard();   // in a browser: its chooser, then the board chosen opened
 
         void StartRefresh();
@@ -358,6 +380,20 @@ namespace nazg
 
         // A saved layout's dialog is open: one at a time. And Apply waits for the unlock it asked for.
         bool m_IsLayoutDialogOpen = false;
+
+        // Which an open dialog is for: the layout dialogs are Load from file... on a board, or Open a saved file...
+        // on the list; the import dialog is the library's, or the definition an offline file asks for.
+        bool m_LayoutOpenIsOffline      = false;
+        bool m_ImportIsOfflineDefinition = false;
+
+        struct PendingOffline
+        {
+            SavedLayout file;
+            std::string path;
+        };
+        std::optional<PendingOffline> m_PendingOffline;   // a file waiting for its keyboard's definition
+        std::string                   m_OfflineNote;      // on the list: what the last Open a saved file... said
+        int                           m_NextOfflineId = 1;
         bool m_ApplyAfterUnlock   = false;
 
         // Allow... and Stop allowing, on Linux (ui-design.md, "A board Linux does not allow"). It may

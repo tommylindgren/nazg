@@ -639,8 +639,79 @@ namespace
     };
 }
 
-int main(int, char**)
+namespace
 {
+    constexpr const char* c_Usage =
+        "Usage: nazg [layout.vil] [--definition <keyboard definition>]\n"
+        "\n"
+        "  layout.vil               a saved layout, opened with no keyboard connected\n"
+        "  -d, --definition <file>  the keyboard's definition (a vial.json, or a VIA definition), when the\n"
+        "                           layout holds none or another one should draw it\n"
+        "  -h, --help               this text\n"
+        "\n"
+        "A layout saved by Nazg holds its definition, so it opens alone.\n";
+
+    // What the command line asks for: a file to open as soon as the window is up.
+    struct Arguments
+    {
+        std::string layout;
+        std::string definition;
+        bool        help  = false;
+        bool        error = false;
+    };
+
+    Arguments ParseArguments(int argc, char** argv)
+    {
+        Arguments arguments;
+        for (int index = 1; index < argc; ++index)
+        {
+            const std::string argument = argv[index];
+            if (argument == "-h" || argument == "--help")
+                arguments.help = true;
+            else if (argument == "-d" || argument == "--definition")
+            {
+                if (index + 1 >= argc)
+                {
+                    std::fprintf(stderr, "nazg: %s needs a file\n", argument.c_str());
+                    arguments.error = true;
+                }
+                else
+                    arguments.definition = argv[++index];
+            }
+            else if (argument.rfind("--definition=", 0) == 0)
+                arguments.definition = argument.substr(std::string("--definition=").size());
+            else if (!argument.empty() && argument[0] == '-')
+            {
+                std::fprintf(stderr, "nazg: unknown option %s\n", argument.c_str());
+                arguments.error = true;
+            }
+            else if (arguments.layout.empty())
+                arguments.layout = argument;
+            else
+            {
+                std::fprintf(stderr, "nazg: only one layout file at a time: %s\n", argument.c_str());
+                arguments.error = true;
+            }
+        }
+        if (!arguments.definition.empty() && arguments.layout.empty() && !arguments.error)
+        {
+            std::fprintf(stderr, "nazg: --definition goes with a layout file to open\n");
+            arguments.error = true;
+        }
+        return arguments;
+    }
+}
+
+int main(int argc, char** argv)
+{
+    // Before any window: asking how it is used must not open one.
+    const Arguments arguments = ParseArguments(argc, argv);
+    if (arguments.help || arguments.error)
+    {
+        std::fprintf(arguments.error ? stderr : stdout, "%s", c_Usage);
+        return arguments.error ? 2 : 0;
+    }
+
     if (!SDL_Init(SDL_INIT_VIDEO))
     {
         ReportStartupFailure("SDL_Init()");
@@ -896,6 +967,10 @@ int main(int, char**)
         // Nazg itself, with its settings read: the window shows where it was left -- in a browser,
         // where the user left it, the canvas filling it.
         nazg::App app(std::move(platform));
+
+        // A file named on the command line opens at once, as if it had been chosen on the list.
+        if (!arguments.layout.empty())
+            app.OpenFile(arguments.layout, arguments.definition);
 
 #if !defined(__EMSCRIPTEN__)
         PlaceWindow(pWindow, app.Settings().window, mainScale);

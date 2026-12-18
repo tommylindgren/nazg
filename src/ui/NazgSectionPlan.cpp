@@ -92,7 +92,7 @@ namespace nazg
             add(SectionKind::Layout, "Layout", Icon::Layout);
         if (report.macroCount > 0)
             add(SectionKind::Macros, "Macros", Icon::PlayerPlay);
-        if (HasLighting(definition))
+        if (!report.isOffline && HasLighting(definition))
             add(SectionKind::Lighting, "Lighting", Icon::Bulb);
         // Audio is VIA V3's channel 4: none on Vial, none before protocol 11 -- the board does not
         // have it, as a custom menu the firmware is too old for (ui-design.md, "The Audio section").
@@ -141,7 +141,8 @@ namespace nazg
         // The tools, last -- the matrix view joins them after these, on every board. Device
         // on every board (Rico, 2026-10-18), a keymap-only board's column with it. The Leyden Jar's
         // shows whatever the setting (Rico, 2026-10-17): only its boards answer for it.
-        sections.push_back({ SectionKind::Device, SectionGroup::Tools, "Device", Icon::Cpu });
+        if (!report.isOffline)
+            sections.push_back({ SectionKind::Device, SectionGroup::Tools, "Device", Icon::Cpu });
         if (report.isLeydenJar)
             sections.push_back({ SectionKind::Diagnostics, SectionGroup::Tools, "Diagnostics", Icon::Activity });
 

@@ -66,6 +66,11 @@ namespace nazg
 
         bool isSettingsShown = false;
 
+        // An offline board: the name of the file it is, and whether it holds changes not saved to it. Shown in
+        // place of the lock, in the warning's colour -- it is not a keyboard.
+        std::string offlineFile;
+        bool        isOfflineModified = false;
+
         // The host layout's id ("german"): a menu after the protocol, with a board open.
         std::string hostLayout;
     };

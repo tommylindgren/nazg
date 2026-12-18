@@ -8,6 +8,7 @@
 #include "NazgHidTransport.h"
 
 #include <cstdio>
+#include <exception>
 #include <utility>
 
 namespace nazg
@@ -21,6 +22,90 @@ namespace nazg
     HidTransport::~HidTransport()
     {
         Shutdown();
+        m_VirtualOpen.clear();
+        m_VirtualPaths.clear();
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // Virtual devices: a keyboard that is in the program. Opened, asked and closed through the same calls as a
+    // device, but answered here, on the main thread, and handed to Pump() as every other reply is.
+
+    bool HidTransport::IsVirtualPath(std::string_view path) noexcept
+    {
+        return path.substr(0, std::string_view(c_VirtualPathPrefix).size()) == c_VirtualPathPrefix;
+    }
+
+    void HidTransport::AttachVirtual(std::string path, std::shared_ptr<VirtualDevice> device)
+    {
+        m_VirtualPaths[std::move(path)] = std::move(device);
+    }
+
+    void HidTransport::DetachVirtual(const std::string& path)
+    {
+        m_VirtualPaths.erase(path);
+    }
+
+    void HidTransport::CompleteVirtual(OperationPtr operation)
+    {
+        std::lock_guard<std::mutex> lock(m_Mutex);
+        m_Completed.push_back(std::move(operation));
+    }
+
+    bool HidTransport::ServiceVirtual(const OperationPtr& operation)
+    {
+        Operation& op = *operation;
+
+        if (op.kind == OperationKind::Open)
+        {
+            if (!IsVirtualPath(op.path))
+                return false;
+            const auto found = m_VirtualPaths.find(op.path);
+            if (found == m_VirtualPaths.end())
+            {
+                // Never a real device's path: it is not asked of the system, and fails as a missing device does.
+                op.error = "no such offline board: " + op.path;
+                CompleteVirtual(operation);
+                return true;
+            }
+            op.opened                 = m_NextVirtualId++;
+            m_VirtualOpen[op.opened]  = found->second;
+            CompleteVirtual(operation);
+            return true;
+        }
+
+        const auto device = m_VirtualOpen.find(op.device);
+        if (device == m_VirtualOpen.end())
+            return false;
+
+        try
+        {
+            switch (op.kind)
+            {
+            case OperationKind::Request:
+                op.reply = device->second->Handle(op.payload);
+                break;
+            case OperationKind::Series:
+                // Each answered before the next is asked, the first failure ending it, as the worker does.
+                for (const std::vector<uint8_t>& payload : op.payloads)
+                    op.replies.push_back(device->second->Handle(payload));
+                break;
+            case OperationKind::Send:
+                (void)device->second->Handle(op.payload);
+                break;
+            case OperationKind::Close:
+                m_VirtualOpen.erase(device);
+                break;
+            default:   // a farewell: nothing to put back on a board that is in the program
+                break;
+            }
+        }
+        catch (const std::exception& failure)
+        {
+            op.error = failure.what();
+        }
+
+        CompleteVirtual(operation);
+        return true;
     }
 
     HidTransport::EnumerateAwaitable HidTransport::Enumerate(uint16_t usagePage, uint16_t usage)
@@ -146,8 +231,10 @@ namespace nazg
         }
 
         // Only reachable if coroutines resubmit without ever settling. Bail out rather
-        // than spin forever inside one frame.
-        std::fprintf(stderr, "HidTransport::Pump() still had work after %d passes; giving up this frame\n",
+        // than spin forever inside one frame. A virtual device answers inside the call that asks, so a load of
+        // hundreds of requests reaches it honestly: that is finished next frame, and nothing to say.
+        if (m_VirtualOpen.empty())
+            std::fprintf(stderr, "HidTransport::Pump() still had work after %d passes; giving up this frame\n",
                      c_MaxPumpPasses);
     }
 }

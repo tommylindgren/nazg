@@ -56,6 +56,7 @@
 #include <mutex>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <unordered_map>
 #include <vector>
@@ -63,6 +64,8 @@
 // hidapi's opaque device type, forward-declared at global scope so hidapi.h stays out
 // of this header. hidapi.h declares the same type; both refer to the one type.
 struct hid_device_;
+
+#include "transport/NazgVirtualDevice.h"
 
 namespace nazg
 {
@@ -101,6 +104,12 @@ namespace nazg
     using DeviceId = uint64_t;
 
     inline constexpr DeviceId c_InvalidDevice = 0;
+
+    // A virtual device's ids start here, a range the transport's own never reaches.
+    inline constexpr DeviceId c_FirstVirtualDevice = DeviceId(1) << 62;
+
+    // What a virtual device's path begins with.
+    inline constexpr const char* c_VirtualPathPrefix = "offline:";
 
     // How long Request() waits for the device to answer. QMK answers a raw HID command
     // within a poll interval or two; a second is generous enough to mean "gone".
@@ -157,6 +166,13 @@ namespace nazg
         // polls it as natively it polls SDL's count (ui-design.md, "Hotplug").
         [[nodiscard]] static uint32_t DeviceChangeCount() noexcept;
 #endif
+
+        // A device of the program's own, reached through `path` -- one that begins with c_VirtualPathPrefix -- as
+        // any device is: opened, asked and closed. Offline boards use it (offline/NazgOfflineBoard.h). The
+        // transport keeps the device alive while its path is attached or it is open; main thread only.
+        void AttachVirtual(std::string path, std::shared_ptr<VirtualDevice> device);
+        void DetachVirtual(const std::string& path);
+        [[nodiscard]] static bool IsVirtualPath(std::string_view path) noexcept;
 
         // Open one device by the path from HidDeviceInfo, yielding the id every later
         // call uses. Throws HidTransportError if the device cannot be opened, and
@@ -263,6 +279,15 @@ namespace nazg
 
         void WorkerLoop();
         void Submit(OperationPtr operation);
+
+        // The operations on a virtual device, done here and handed to Pump(): true if `operation` was one.
+        // Main thread only, called by Submit() before anything is queued for a worker.
+        bool ServiceVirtual(const OperationPtr& operation);
+        void CompleteVirtual(OperationPtr operation);
+
+        std::unordered_map<std::string, std::shared_ptr<VirtualDevice>> m_VirtualPaths;
+        std::unordered_map<DeviceId, std::shared_ptr<VirtualDevice>>    m_VirtualOpen;
+        DeviceId                                                        m_NextVirtualId = c_FirstVirtualDevice;
 
         // Worker thread only, all of them. m_Devices, m_Farewells and m_NextDeviceId are
         // touched nowhere else, which is why none needs the mutex.

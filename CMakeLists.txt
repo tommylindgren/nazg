@@ -108,12 +108,15 @@ set(NAZG_CORE_SOURCES
   ${NAZG_TRANSPORT_SOURCE}
   src/transport/NazgDeviceChannel.h
   src/transport/NazgDeviceChannel.cpp
+  src/transport/NazgVirtualDevice.h
   src/files/NazgFiles.h
   src/files/NazgFiles.cpp
   src/adapters/NazgByteOrder.h
   src/adapters/NazgProtocolError.h
   src/adapters/NazgXz.h
   src/adapters/NazgXz.cpp
+  src/adapters/NazgXzStore.h
+  src/adapters/NazgXzStore.cpp
   src/adapters/qmk/NazgQmkKeycodes.h
   src/adapters/qmk/NazgQmkKeycodes.cpp
   src/adapters/qmk/NazgQmkKeycodeTable.cpp
@@ -179,6 +182,8 @@ set(NAZG_CORE_SOURCES
   src/adapters/keychron/NazgKeychronCalibration.cpp
   src/adapters/layercolours/NazgLayerColoursProtocol.h
   src/adapters/layercolours/NazgLayerColoursProtocol.cpp
+  src/offline/NazgOfflineBoard.h
+  src/offline/NazgOfflineBoard.cpp
   src/board/NazgBoardLoad.h
   src/board/NazgBoardLoad.cpp
   src/board/NazgDeviceList.h
@@ -506,8 +511,11 @@ if(NAZG_BUILD_TESTS)
 
     nazg_add_test(task               tests/TaskTest.cpp)
     nazg_add_test(byte_order         tests/ByteOrderTest.cpp)
+    nazg_add_test(xz_store           tests/XzStoreTest.cpp)
     nazg_add_test(transport_shutdown tests/TransportShutdownTest.cpp)
     nazg_add_test(transport_request  tests/TransportRequestTest.cpp)
+    nazg_add_test(virtual_device     tests/VirtualDeviceTest.cpp)
+    nazg_add_test(offline_board      tests/OfflineBoardTest.cpp)
     nazg_add_test(via_protocol       tests/ViaProtocolTest.cpp)
     nazg_add_test(via_macro          tests/ViaMacroTest.cpp)
     nazg_add_test(vial_protocol      tests/VialProtocolTest.cpp)

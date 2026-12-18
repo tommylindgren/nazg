@@ -883,6 +883,35 @@ change before writing anything**:
 
 A file saved by VIA holds the keymap, knobs and macros only, and the review says so.
 
+### Working without the keyboard
+
+**Open a saved file...** on the keyboard list opens a `.vil` file as a keyboard that is not there:
+the keymap and layout, with no keyboard connected. The header says **Offline: the file's name** in
+orange, with a star while there are changes not saved to it. Keymap and Layout work as on a board,
+and what you change stays in Nazg until you save it.
+
+- A file Nazg saved holds its keyboard's definition and opens at once. A file from Vial's own
+  program does not: Nazg asks for the **definition file** of the keyboard -- a `vial.json`, or a
+  VIA definition -- once. **Save to file...** then keeps it in the file, and the next time nothing
+  is asked.
+- **Save to file...** writes the file; **Load from file...** on a connected keyboard puts it on
+  that keyboard, with the review above. Leaving with changes not saved asks first, as for a board.
+- Only what the keyboard's keys need is offered: the keymap, layers, knobs and layout options.
+  Macros, tap dances, combos, key overrides, alt repeat keys and QMK settings are in the file and
+  are kept as they were, but cannot be edited offline yet. Lighting, Device and the matrix view
+  need a keyboard and are not shown.
+- A file from a VIA board cannot be opened this way yet.
+
+**From the command line**, a file opens at once, with no clicking:
+
+```
+nazg elora.vil                                  # a file Nazg saved: it holds its keyboard
+nazg backup.vil --definition vial.json          # a file from Vial's program, with its definition
+```
+
+`-d` is short for `--definition`. A definition named this way is used even for a file that holds one,
+and nothing is asked. A file alone that holds none asks as above. `nazg --help` says the same.
+
 ---
 
 ## 9. Settings

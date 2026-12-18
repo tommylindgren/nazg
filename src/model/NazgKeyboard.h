@@ -100,6 +100,10 @@ namespace nazg
         // the Diagnostics section.
         bool isLeydenJar = false;
 
+        // The board is a saved layout opened with no keyboard (offline/NazgOfflineBoard.h): the sections that need
+        // a real board -- lighting, the device's own commands -- are not offered.
+        bool isOffline = false;
+
         // The board answers Keychron's analog matrix commands (adapters/keychron, 0xA9) -- a Hall-effect
         // Keychron: it gets the Switches section. Found by probing, never from Keychron's feature bits,
         // which under-report (keychron-commands.md, "Implications", 1).

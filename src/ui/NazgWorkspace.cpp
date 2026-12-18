@@ -720,7 +720,20 @@ namespace nazg
             width += ImGui::CalcTextSize(lock).x + spacing;
         if (!view.note.empty())
             width += ImGui::CalcTextSize(view.note.c_str()).x + 2 * spacing;
+        const std::string offline = view.offlineFile.empty() ? std::string()
+                                                             : "Offline: " + view.offlineFile + (view.isOfflineModified ? " *" : "");
+        if (!offline.empty())
+            width += ImGui::CalcTextSize(offline.c_str()).x + 2 * spacing;
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, ImGui::GetContentRegionAvail().x - width));
+
+        if (!offline.empty())
+        {
+            ColouredText(PanelColour::Warning, "%s", offline.c_str());
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Not a keyboard: a saved file, worked on here. Save to file... writes the changes to it;\n"
+                                  "Load from file... on a connected keyboard puts them on that.");
+            ImGui::SameLine(0.0f, 2 * spacing);
+        }
 
         if (!view.note.empty())
         {

@@ -42,6 +42,7 @@ namespace nazg
         std::optional<size_t> allow;          // a board not allowed: Allow...
         std::optional<size_t> stopAllowing;   // a board Nazg allowed: Allowed, to stop it
         bool                  add = false;    // in a browser: Add a keyboard...
+        bool                  openFile = false;   // Open a saved file...: a layout worked on with no keyboard
     };
 
     // `protocols` runs parallel to `devices`: "Vial", "VIA", "no answer", c_NotAllowed, or empty

@@ -13,6 +13,9 @@
 #include "imgui.h"
 
 #include "adapters/qmk/NazgQmkKeycodes.h"
+#include "adapters/via/NazgKeyboardDefinition.h"
+#include "adapters/via/NazgViaSavedLayout.h"
+#include "adapters/vial/NazgVialSavedLayout.h"
 #include "app/NazgFonts.h"
 #include "board/NazgBoardLoad.h"
 #include "board/NazgDeviceList.h"
@@ -223,7 +226,7 @@ namespace nazg
         m_DeviceList.isProbing = true;
 
         const bool hasBoard = m_Board.isLoading || m_Board.keyboard.has_value() || m_Board.isChoosing;
-        if (hasBoard && !IsListed(m_DeviceList.devices, m_Board.path))
+        if (hasBoard && !m_Board.offline && !IsListed(m_DeviceList.devices, m_Board.path))
             m_BoardUnplugged = true;
         if (IsListed(m_DeviceList.devices, m_DeviceList.unpluggedPath))
         {
@@ -337,6 +340,8 @@ namespace nazg
                 m_Platform.logError(skipped);
 
             state.keyboard   = std::move(load.keyboard);
+            if (state.keyboard && state.offline)
+                state.keyboard->report.isOffline = true;
             state.lock       = load.lock;
             state.isVia      = !load.isVial;
             state.isChoosing = !load.isVial && !state.keyboard;
@@ -352,6 +357,9 @@ namespace nazg
                 state.definitionSource          = DescribeInUse(used, remembered && *remembered == used.ref, identity);
             }
 
+            if (state.offline)
+                state.definitionSource = "from the file " + FileName(state.offlineFile);
+
             state.activeSection = 0;
             state.exportMessage.clear();
         }
@@ -359,6 +367,14 @@ namespace nazg
         {
             state.error = failure.what();
             m_Platform.logError(std::string("loading the board failed: ") + failure.what());
+
+            // A file that would not open as a keyboard leaves nothing standing behind its path.
+            if (state.offline)
+            {
+                m_Transport.DetachVirtual(state.path);
+                state.offline.reset();
+                state.offlineFile.clear();
+            }
         }
 
         state.isLoading = false;
@@ -384,6 +400,13 @@ namespace nazg
     // the definition's export is.
     Task<void> App::SaveLayout(std::string path)
     {
+        // An offline board is the file: written from what it holds, with no keyboard to read.
+        if (m_Board.offline)
+        {
+            SaveOfflineFile(path);
+            co_return;
+        }
+
         m_Board.layoutNote          = "Saving...";
         m_Board.isLayoutNoteWarning = false;
         m_Board.layoutNoteAt        = 0.0;
@@ -393,7 +416,11 @@ namespace nazg
             vial::Protocol      protocol(channel);
             const BoardContents board   = co_await ReadBoardContents(protocol, *m_Board.keyboard, m_Board.identity.vendorId,
                                                                      m_Board.identity.productId);
-            const std::string   text    = vial::WriteSavedLayout(board.layout);
+            // A Vial board's definition goes into the file, so it can be opened with no keyboard.
+            SavedLayout layout = board.layout;
+            if (!m_Board.isVia)
+                layout.definitionJson = m_Board.exportable;
+            const std::string text = vial::WriteSavedLayout(layout);
 
             std::ofstream stream(PathFromUtf8(path), std::ios::binary | std::ios::trunc);
             stream.write(text.data(), static_cast<std::streamsize>(text.size()));
@@ -531,6 +558,9 @@ namespace nazg
     // The list comes back saying `said` until the board is listed again.
     void App::CloseBoard(std::string said)
     {
+        if (m_Board.offline)
+            m_Transport.DetachVirtual(m_Board.path);
+
         m_DeviceList.unplugged     = std::move(said);
         m_DeviceList.unpluggedPath = m_Board.path;
 
@@ -559,6 +589,9 @@ namespace nazg
 
     bool App::HasUnsaved() const
     {
+        // An offline board is saved to its file, not written to a board.
+        if (m_Board.offline && m_Board.offline->IsModified())
+            return true;
         return std::any_of(m_Board.sections.begin(), m_Board.sections.end(),
                            [](const auto& section) { return section->HasUnsavedChanges(); });
     }
@@ -665,6 +698,12 @@ namespace nazg
 
     void App::OnImportChosen(std::vector<std::string> paths)
     {
+        if (m_ImportIsOfflineDefinition)
+        {
+            m_ImportIsOfflineDefinition = false;
+            OnOfflineDefinitionChosen(paths);
+            return;
+        }
         if (paths.empty() || !m_Library.library)
             return;
 
@@ -702,6 +741,12 @@ namespace nazg
     void App::OnLayoutOpenChosen(std::optional<std::string> path)
     {
         m_IsLayoutDialogOpen = false;
+        if (m_LayoutOpenIsOffline)
+        {
+            m_LayoutOpenIsOffline = false;
+            OnOfflineFileChosen(std::move(path));
+            return;
+        }
         if (!path || !m_Board.keyboard)
             return;
 
@@ -731,6 +776,210 @@ namespace nazg
                                                                  m_Board.identity.vendorId, m_Board.identity.productId,
                                                                  m_Settings.legends, m_Board.lock, name, file);
         });
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // Offline boards: a saved layout opened with no keyboard.
+
+    // A layout and, named with it, its definition: both given, so nothing is asked. A definition that is not one, or a
+    // layout that is not, is said on the list.
+    void App::OpenFile(const std::string& layoutPath, const std::string& definitionPath)
+    {
+        if (definitionPath.empty())
+        {
+            OnOfflineFileChosen(layoutPath);
+            return;
+        }
+
+        std::optional<SavedLayout> file = ReadOfflineFile(layoutPath);
+        if (!file)
+            return;
+        try
+        {
+            const std::optional<std::vector<uint8_t>> bytes = ReadWholeFile(PathFromUtf8(definitionPath));
+            if (!bytes)
+                throw std::runtime_error("cannot read " + definitionPath);
+            (void)via::ParseDefinition(*bytes);
+            OpenOfflineBoard(*bytes, std::move(*file), layoutPath);
+        }
+        catch (const std::exception& failure)
+        {
+            m_OfflineNote = std::string("Not opened: ") + FileName(definitionPath) + " is no keyboard definition: " + failure.what();
+        }
+    }
+
+    // The file read as a Vial layout, or none with the reason on the list.
+    std::optional<SavedLayout> App::ReadOfflineFile(const std::string& path)
+    {
+        try
+        {
+            const std::optional<std::vector<uint8_t>> bytes = ReadWholeFile(PathFromUtf8(path));
+            if (!bytes)
+                throw std::runtime_error("cannot read " + path);
+            const std::string_view text(reinterpret_cast<const char*>(bytes->data()), bytes->size());
+            if (via::IsSavedLayout(text))
+                throw std::runtime_error("this is a VIA app layout: files from a VIA board cannot be opened without the "
+                                         "keyboard yet");
+            return vial::ReadSavedLayout(text, qmk::c_LatestKeycodeVersion);
+        }
+        catch (const std::exception& failure)
+        {
+            m_OfflineNote = std::string("Not opened: ") + failure.what();
+            return std::nullopt;
+        }
+    }
+
+    // The file is read here: a Vial layout, with its keyboard's definition inside when Nazg saved it. A file with
+    // none -- vial-gui's -- asks for the keyboard's definition file next, and waits.
+    void App::OnOfflineFileChosen(std::optional<std::string> path)
+    {
+        if (!path)
+            return;
+
+        std::optional<SavedLayout> read = ReadOfflineFile(*path);
+        if (!read)
+            return;
+        SavedLayout file = std::move(*read);
+
+        if (!file.definitionJson.empty())
+        {
+            std::vector<uint8_t> definition = file.definitionJson;
+            OpenOfflineBoard(std::move(definition), std::move(file), *path);
+            return;
+        }
+
+        // Asked about in a box on the list, which says why; the file dialog opens when its button is pressed.
+        m_OfflineNote.clear();
+        m_PendingOffline            = PendingOffline{ std::move(file), *path };
+        m_ImportIsOfflineDefinition = false;
+    }
+
+    void App::OnOfflineDefinitionChosen(const std::vector<std::string>& paths)
+    {
+        std::optional<PendingOffline> pending = std::move(m_PendingOffline);
+        m_PendingOffline.reset();
+        if (!pending)
+            return;
+        if (paths.empty())
+        {
+            m_OfflineNote = "Not opened: " + FileName(pending->path) + " needs its keyboard's definition.";
+            return;
+        }
+
+        try
+        {
+            const std::optional<std::vector<uint8_t>> bytes = ReadWholeFile(PathFromUtf8(paths.front()));
+            if (!bytes)
+                throw std::runtime_error("cannot read " + paths.front());
+            (void)via::ParseDefinition(*bytes);   // a definition, or an error saying what it is not
+            OpenOfflineBoard(*bytes, std::move(pending->file), pending->path);
+        }
+        catch (const std::exception& failure)
+        {
+            m_OfflineNote = std::string("Not opened: ") + FileName(paths.front()) + " is no keyboard definition: " + failure.what();
+        }
+    }
+
+    // The board is the file's stand-in, opened through a path of its own as a keyboard is: the same load, the same
+    // sections, nothing written anywhere until Save.
+    void App::OpenOfflineBoard(std::vector<uint8_t> definition, SavedLayout file, const std::string& filePath)
+    {
+        if (m_Board.keyboard || m_Board.isLoading)
+            return;
+
+        std::shared_ptr<offline::OfflineBoard> board;
+        try
+        {
+            board = std::make_shared<offline::OfflineBoard>(std::move(definition), std::move(file));
+        }
+        catch (const std::exception& failure)
+        {
+            m_OfflineNote = "Not opened: " + FileName(filePath) + " -- " + failure.what();
+            return;
+        }
+
+        const std::string path = std::string(c_VirtualPathPrefix) + std::to_string(m_NextOfflineId++);
+        m_Transport.AttachVirtual(path, board);
+
+        DeviceIdentity identity;
+        identity.vendorId  = board->VendorId();
+        identity.productId = board->ProductId();
+        identity.product   = board->Name();
+
+        m_OfflineNote.clear();
+        m_Board.error.clear();
+        m_Board.offline     = std::move(board);
+        m_Board.offlineFile = filePath;
+        StartLoad(path, identity, std::nullopt);
+    }
+
+    // A file that does not say what keyboard it is for -- every file from Vial's own program -- waits here: what is
+    // missing and why, then the file dialog when the user is ready. Cancelling the dialog leaves this standing, to
+    // ask again or give up.
+    void App::DrawOfflineDefinitionQuestion()
+    {
+        constexpr const char* c_Title = "Which keyboard is this file for?";
+        if (m_PendingOffline && !ImGui::IsPopupOpen(c_Title))
+            ImGui::OpenPopup(c_Title);
+
+        if (!ImGui::BeginPopupModal(c_Title, nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+            return;
+        if (!m_PendingOffline)
+        {
+            ImGui::CloseCurrentPopup();
+            ImGui::EndPopup();
+            return;
+        }
+
+        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 36.0f);
+        ImGui::Text("%s", FileName(m_PendingOffline->path).c_str());
+        ImGui::Spacing();
+        ImGui::TextUnformatted("The file holds a keymap, but not the keyboard's shape -- where each key sits. Files saved by Vial's own "
+                               "program never do, and a keymap cannot be drawn without it.");
+        ImGui::Spacing();
+        ImGui::TextUnformatted("Nazg needs the keyboard's definition file, once: the vial.json in its firmware's folder (a VIA "
+                               "definition works too). It is kept inside the file when you save, so the next time nothing is asked.");
+        ImGui::PopTextWrapPos();
+        ImGui::Spacing();
+
+        if (ImGui::Button("Choose the definition file..."))
+        {
+            m_ImportIsOfflineDefinition = true;
+            m_Platform.showImportDialog();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel"))
+        {
+            m_PendingOffline.reset();
+            m_ImportIsOfflineDefinition = false;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+
+    // Written from what the board holds, with no keyboard to read; its definition goes in, so the file opens alone.
+    bool App::SaveOfflineFile(const std::string& path)
+    {
+        SavedLayout layout = m_Board.offline->ToSavedLayout();
+        layout.vendorId    = m_Board.offline->VendorId();
+        layout.productId   = m_Board.offline->ProductId();
+        const std::string text = vial::WriteSavedLayout(layout);
+
+        std::ofstream stream(PathFromUtf8(path), std::ios::binary | std::ios::trunc);
+        stream.write(text.data(), static_cast<std::streamsize>(text.size()));
+        stream.close();
+
+        m_Board.layoutNote          = stream ? "Saved to " + FileName(path) : "Not saved: cannot write " + FileName(path);
+        m_Board.isLayoutNoteWarning = !stream;
+        m_Board.layoutNoteAt        = ImGui::GetTime();
+        if (!stream)
+            return false;
+
+        m_Board.offline->MarkSaved();
+        m_Board.offlineFile = path;
+        if (m_Platform.fileSaved)
+            m_Platform.fileSaved(path);
+        return true;
     }
 
     // ------------------------------------------------------------------------------------------
@@ -946,6 +1195,13 @@ namespace nazg
         if (hasBoard)
         {
             header.name = m_Board.keyboard ? m_Board.keyboard->Name() : m_Board.identity.product;
+            if (header.name.empty() && m_Board.offline)
+            {
+                // A definition that names nothing -- a vial.json often does not -- is called what the file is.
+                header.name = FileName(m_Board.offlineFile);
+                if (header.name.size() > 4 && header.name.compare(header.name.size() - 4, 4, ".vil") == 0)
+                    header.name.resize(header.name.size() - 4);
+            }
             if (header.name.empty())
                 header.name = "(unnamed)";
 
@@ -976,6 +1232,12 @@ namespace nazg
                 header.isNoteWarning = m_Board.isLayoutNoteWarning;
 
                 header.hasAdvanced = m_Settings.advancedTools;
+
+                if (m_Board.offline)
+                {
+                    header.offlineFile       = FileName(m_Board.offlineFile);
+                    header.isOfflineModified = m_Board.offline->IsModified();
+                }
 
                 // A VIAL_INSECURE build reports itself unlocked and has no combo to unlock with:
                 // it has no lock, and the header says nothing.
@@ -1081,6 +1343,12 @@ namespace nazg
                 for (const char c : m_Board.keyboard->Name())
                     if (c_Refused.find(c) == std::string_view::npos && static_cast<unsigned char>(c) >= 0x20)
                         suggested.push_back(c);
+                if (m_Board.offline && !m_Board.offlineFile.empty())
+                {
+                    suggested = FileName(m_Board.offlineFile);
+                    if (suggested.size() > 4 && suggested.compare(suggested.size() - 4, 4, ".vil") == 0)
+                        suggested.resize(suggested.size() - 4);
+                }
                 m_Platform.showLayoutSaveDialog((suggested.empty() ? std::string("layout") : suggested) + ".vil");
             }
         }
@@ -1089,6 +1357,8 @@ namespace nazg
         if (action.allKeyboards && !isBusy)
             LeaveBoard([this]
             {
+                if (m_Board.offline)
+                    m_Transport.DetachVirtual(m_Board.path);
                 m_Board        = BoardState{};
                 m_ShowSettings = false;
             });
@@ -1131,15 +1401,23 @@ namespace nazg
         ImGui::BeginChild("leave", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
 
         std::string what;
+        const bool  fileModified = m_Board.offline && m_Board.offline->IsModified();
+        if (fileModified)
+            what = "the keymap and layout in " + FileName(m_Board.offlineFile);
         for (const auto& section : m_Board.sections)
             if (section->HasUnsavedChanges())
                 what += (what.empty() ? "" : "; ") + std::string(section->Name()) + ": " + section->UnsavedSummary();
-        ImGui::TextWrapped("Changes not written to the board yet -- %s. Write them before leaving?", what.c_str());
+        if (m_Board.offline)
+            ImGui::TextWrapped("Changes not saved to the file yet -- %s. Save them before leaving?", what.c_str());
+        else
+            ImGui::TextWrapped("Changes not written to the board yet -- %s. Write them before leaving?", what.c_str());
 
         ImGui::BeginDisabled(m_SavingBeforeLeave || m_DiscardingBeforeLeave);
         if (ImGui::Button("Save"))
         {
             m_SavingBeforeLeave = true;
+            if (fileModified)
+                SaveOfflineFile(m_Board.offlineFile);
             for (const auto& section : m_Board.sections)
                 if (section->HasUnsavedChanges())
                     section->SaveChanges();
@@ -1433,7 +1711,7 @@ namespace nazg
 
         // The matrix view ends the Tools group, on every board (Rico, 2026-10-18; from 2026-10-09
         // only while Advanced tools was on): its live test and its wiring are anyone's.
-        if (m_Board.matrix == nullptr)
+        if (m_Board.matrix == nullptr && !m_Board.offline)
         {
             auto view = std::make_unique<MatrixView>(m_Transport, m_Board.path, !m_Board.isVia, *m_Board.keyboard,
                                                      m_Settings.legends, m_Settings.keyTestOnSwitches);
@@ -1462,6 +1740,9 @@ namespace nazg
             ColouredText(PanelColour::Error, "%s", m_DeviceList.error.c_str());
         if (!m_Board.error.empty())
             ColouredText(PanelColour::Error, "%s", m_Board.error.c_str());
+        if (!m_OfflineNote.empty())
+            ColouredText(PanelColour::Warning, "%s", m_OfflineNote.c_str());
+        DrawOfflineDefinitionQuestion();
         if (!m_DeviceList.unplugged.empty())
             ColouredText(PanelColour::Muted, "%s", m_DeviceList.unplugged.c_str());
         if (!m_DeviceList.permissionNote.empty())
@@ -1475,6 +1756,13 @@ namespace nazg
 
         if (action.add && (!m_AddTask.IsValid() || m_AddTask.IsDone()))
             m_AddTask = AddKeyboard();
+        if (action.openFile && !isBusy && !m_IsLayoutDialogOpen)
+        {
+            m_OfflineNote.clear();
+            m_IsLayoutDialogOpen  = true;
+            m_LayoutOpenIsOffline = true;
+            m_Platform.showLayoutOpenDialog();
+        }
         if (action.open && !isBusy)
         {
             const HidDeviceInfo& device = m_DeviceList.devices[*action.open];

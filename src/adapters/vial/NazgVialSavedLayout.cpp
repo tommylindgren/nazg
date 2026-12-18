@@ -511,6 +511,12 @@ namespace nazg::vial
                 else
                     layout.unreadable.push_back("the layer colours");
             }
+            // The keyboard's definition, when Nazg saved it into the file: an object, which is all it can be.
+            if (nazg.contains("definition") && nazg["definition"].is_object())
+            {
+                const std::string text = nazg["definition"].dump();
+                layout.definitionJson.assign(text.begin(), text.end());
+            }
         }
         if (!rawVersion && layout.vialProtocol >= 0)
             rawVersion = KeycodeVersionFor(static_cast<uint32_t>(layout.vialProtocol));
@@ -691,7 +697,15 @@ namespace nazg::vial
         if (layout.productId)
             nazg["product_id"] = *layout.productId;
         nazg["keycode_version"] = qmk::KeycodeVersionName(layout.keycodeVersion);
-        file["nazg"]            = std::move(nazg);
+        // The keyboard's definition, so the file opens with no keyboard: vial-gui reads only the keys it knows. A
+        // definition that is not JSON is left out rather than written as something else.
+        if (!layout.definitionJson.empty())
+        {
+            Json definition = Json::parse(layout.definitionJson.begin(), layout.definitionJson.end(), nullptr, false);
+            if (definition.is_object())
+                nazg["definition"] = std::move(definition);
+        }
+        file["nazg"] = std::move(nazg);
 
         return file.dump();
     }
