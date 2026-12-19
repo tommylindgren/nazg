@@ -6,13 +6,20 @@
 //
 // Registered with CTest:  ctest --test-dir build_VS2022 -C Debug --output-on-failure
 
+#include "adapters/layercolours/NazgLayerColoursProtocol.h"
 #include "offline/NazgOfflineLayerColours.h"
+#include "transport/NazgDeviceChannel.h"
+#include "transport/NazgVirtualDevice.h"
 
 #include "TestSupport.h"
 
+#include <stdexcept>
 #include <vector>
 
 namespace offline = nazg::offline;
+namespace colours = nazg::layercolours;
+
+using nazg::Task;
 
 namespace
 {
@@ -23,6 +30,74 @@ namespace
         std::vector<uint8_t> data(bytes);
         data.resize(32, 0);
         return data;
+    }
+
+
+    template <typename T>
+    T Run(Task<T> task)
+    {
+        if (!task.IsDone())
+            throw std::logic_error("the call did not complete synchronously");
+        return task.TakeResult();
+    }
+
+    void Run(Task<void> task)
+    {
+        if (!task.IsDone())
+            throw std::logic_error("the call did not complete synchronously");
+        task.TakeResult();
+    }
+
+    // The module behind a channel, so the protocol code the section uses talks to it as to a board.
+    class ModuleDevice : public nazg::VirtualDevice
+    {
+    public:
+        explicit ModuleDevice(offline::LayerColoursModule module) : m_Module(std::move(module)) {}
+        std::vector<uint8_t> Handle(const std::vector<uint8_t>& report) override
+        {
+            std::vector<uint8_t> data = report;
+            data.resize(32, 0);
+            m_Module.Handle(data);
+            return data;
+        }
+
+    private:
+        offline::LayerColoursModule m_Module;
+    };
+
+    class DirectChannel : public nazg::DeviceChannel
+    {
+    public:
+        explicit DirectChannel(nazg::VirtualDevice& device) : m_Device(device) {}
+        Task<std::vector<uint8_t>> Request(std::vector<uint8_t> payload, nazg::ReplyCheck = {}) override
+        {
+            co_return m_Device.Handle(payload);
+        }
+        Task<void> Send(std::vector<uint8_t> payload) override
+        {
+            (void)m_Device.Handle(payload);
+            co_return;
+        }
+        void SetFarewell(std::vector<uint8_t>) override {}
+
+    private:
+        nazg::VirtualDevice& m_Device;
+    };
+
+    void TestRepaint()
+    {
+        std::printf("a key painted, then painted again, through the protocol\n");
+        ModuleDevice           device(*offline::LayerColoursModule::For(c_EloraUid, 8, 12, 7, std::nullopt));
+        DirectChannel          channel(device);
+        colours::Protocol      protocol(channel);
+        const colours::Info    info = Run(protocol.GetInfo());
+
+        Run(protocol.SetLayer(info, 1, 10, { 3 }));
+        Check(Run(protocol.GetLayer(info, 1))[10] == 3, "painted with entry 3");
+        Run(protocol.SetLayer(info, 1, 10, { 14 }));
+        Check(Run(protocol.GetLayer(info, 1))[10] == 14, "painted again with black (entry 14)");
+        Run(protocol.SetLayer(info, 1, 10, { 5 }));
+        Check(Run(protocol.GetLayer(info, 1))[10] == 5, "and again with another colour");
     }
 
     void TestOnlyKnownBoards()
@@ -108,6 +183,7 @@ int main()
     TestOnlyKnownBoards();
     TestReading();
     TestWriting();
+    TestRepaint();
 
     return TestResult();
 }
