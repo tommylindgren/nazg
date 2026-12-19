@@ -56,6 +56,12 @@ namespace nazg
         std::vector<std::vector<uint8_t>>   table;     // [layer][led]: a palette entry each
         std::optional<bool>                 enabled;   // lit by layer; none where the file does not say
 
+        // The firmware's LED map, kept so the file can be opened with no keyboard and its colours still be painted:
+        // which LED sits at each matrix position (0xFF: none) and what each LED is (QMK's flags: 2 underglow, 4 a
+        // key). Empty in a file saved before Nazg kept them, or by a board that would not say.
+        std::vector<std::vector<uint8_t>> ledMatrix;   // [row][column]
+        std::vector<uint8_t>              ledFlags;    // one per LED
+
         bool operator==(const SavedLayerColours&) const = default;
     };
 

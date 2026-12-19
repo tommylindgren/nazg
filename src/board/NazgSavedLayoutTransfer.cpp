@@ -236,6 +236,11 @@ namespace nazg
                     saved.palette.push_back(std::array<uint8_t, 3>{ entry.h, entry.s, entry.v });
                 saved.table   = held.table;
                 saved.enabled = info.enabled;
+
+                // Which LED is which, so the file can be opened with no keyboard.
+                const layercolours::LedMap map = co_await colours.GetLedMap(info);
+                saved.ledMatrix                = map.matrix;
+                saved.ledFlags                 = map.flags;
                 layout.layerColours = std::move(saved);
             }
             catch (const ProtocolError&)

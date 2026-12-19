@@ -75,6 +75,46 @@ namespace nazg::vial
 
             if (json.contains("enabled") && json["enabled"].is_boolean())
                 colours.enabled = json["enabled"].get<bool>();
+
+            // The LED map: kept only when whole -- a map that is half there would draw keys on the wrong LEDs.
+            if (json.contains("led_matrix") && json["led_matrix"].is_array() && json.contains("led_flags") &&
+                json["led_flags"].is_array())
+            {
+                bool                              whole = true;
+                std::vector<std::vector<uint8_t>> matrix;
+                for (const Json& row : json["led_matrix"])
+                {
+                    std::vector<uint8_t> cells;
+                    if (!row.is_array())
+                    {
+                        whole = false;
+                        break;
+                    }
+                    for (const Json& cell : row)
+                    {
+                        const std::optional<uint8_t> value = byte(cell);
+                        if (!value)
+                            whole = false;
+                        else
+                            cells.push_back(*value);
+                    }
+                    matrix.push_back(std::move(cells));
+                }
+                std::vector<uint8_t> flags;
+                for (const Json& flag : json["led_flags"])
+                {
+                    const std::optional<uint8_t> value = byte(flag);
+                    if (!value)
+                        whole = false;
+                    else
+                        flags.push_back(*value);
+                }
+                if (whole && !matrix.empty() && !flags.empty())
+                {
+                    colours.ledMatrix = std::move(matrix);
+                    colours.ledFlags  = std::move(flags);
+                }
+            }
             return colours;
         }
 
@@ -97,6 +137,22 @@ namespace nazg::vial
             json["table"] = std::move(table);
             if (colours.enabled)
                 json["enabled"] = *colours.enabled;
+            if (!colours.ledMatrix.empty() && !colours.ledFlags.empty())
+            {
+                Json matrix = Json::array();
+                for (const std::vector<uint8_t>& row : colours.ledMatrix)
+                {
+                    Json cells = Json::array();
+                    for (uint8_t cell : row)
+                        cells.push_back(cell);
+                    matrix.push_back(std::move(cells));
+                }
+                json["led_matrix"] = std::move(matrix);
+                Json flags         = Json::array();
+                for (uint8_t flag : colours.ledFlags)
+                    flags.push_back(flag);
+                json["led_flags"] = std::move(flags);
+            }
             return json;
         }
 

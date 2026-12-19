@@ -108,6 +108,25 @@ namespace
 
         const nazg::SavedLayout back = vial::ReadSavedLayout(text, qmk::KeycodeVersion::V0_0_7);
         Check(back.layerColours.has_value() && *back.layerColours == SampleColours(), "read back the same");
+
+        // The LED map travels with them, whole or not at all.
+        {
+            nazg::SavedLayout withMap = layout;
+            withMap.layerColours->ledMatrix = { { 0xFF, 0, 1 }, { 2, 3, 0xFF } };
+            withMap.layerColours->ledFlags  = { 4, 4, 4, 2 };
+            const nazg::SavedLayout mapBack = vial::ReadSavedLayout(vial::WriteSavedLayout(withMap), qmk::KeycodeVersion::V0_0_7);
+            Check(mapBack.layerColours && mapBack.layerColours->ledMatrix == withMap.layerColours->ledMatrix &&
+                      mapBack.layerColours->ledFlags == withMap.layerColours->ledFlags,
+                  "the LED map is written and read back");
+            Check(back.layerColours && back.layerColours->ledMatrix.empty(), "a file with no map reads none");
+
+            std::string half = vial::WriteSavedLayout(withMap);
+            if (const size_t at = half.find("\"led_flags\""); at != std::string::npos)
+                half.replace(at, std::string("\"led_flags\"").size(), "\"led_flaggs\"");
+            const nazg::SavedLayout halfBack = vial::ReadSavedLayout(half, qmk::KeycodeVersion::V0_0_7);
+            Check(halfBack.layerColours && halfBack.layerColours->ledMatrix.empty() && halfBack.layerColours->ledFlags.empty(),
+                  "a map without its flags is not kept");
+        }
         Check(back.unreadable.empty(), "with nothing unreadable");
 
         layout.layerColours.reset();
