@@ -110,6 +110,55 @@ namespace
               "nor the Elora's UID on another matrix");
     }
 
+    // A board Nazg has never heard of, whose file carries the map it was saved with: two rows of three, five LEDs.
+    nazg::SavedLayerColours FileWithMap()
+    {
+        nazg::SavedLayerColours saved;
+        saved.palette.assign(16, { 0, 0, 0 });
+        saved.palette[1] = { 85, 255, 255 };
+        saved.table      = { { 14, 1, 14, 14, 14 }, { 1, 1, 1, 14, 14 } };
+        saved.ledMatrix  = { { 0, 1, 2 }, { 3, 4, 0xFF } };
+        saved.ledFlags   = { 4, 4, 4, 4, 2 };
+        saved.enabled    = true;
+        return saved;
+    }
+
+    void TestMapFromTheFile()
+    {
+        std::printf("the map from the file\n");
+        const nazg::SavedLayerColours saved = FileWithMap();
+
+        auto module = offline::LayerColoursModule::For(0x1122334455667788ull, 2, 2, 3, saved);
+        Check(module.has_value(), "a board Nazg does not know, whose file carries its map, has the module");
+
+        std::vector<uint8_t> info = Report({ 0xB0, 0x00 });
+        module->Handle(info);
+        Check(info[4] == 2 && info[5] == 5 && info[7] == 1 && info[8] == 2 && info[9] == 3,
+              "Info: 2 layers, 5 LEDs, switched on, 2 x 3");
+
+        std::vector<uint8_t> row = Report({ 0xB0, 0x06, 1 });
+        module->Handle(row);
+        Check(row[5] == 3 && row[6] == 4 && row[7] == 0xFF, "the map's second row is the file's");
+        std::vector<uint8_t> flags = Report({ 0xB0, 0x07, 3, 2 });
+        module->Handle(flags);
+        Check(flags[5] == 4 && flags[6] == 2, "and the flags");
+        std::vector<uint8_t> table = Report({ 0xB0, 0x03, 1, 0, 5 });
+        module->Handle(table);
+        Check(table[6] == 1 && table[7] == 1 && table[8] == 1 && table[9] == 14, "and the colours");
+
+        Check(module->ToSaved() == saved, "saved again it is the same file, map included");
+
+        Check(!offline::LayerColoursModule::For(0x1122334455667788ull, 2, 4, 4, saved).has_value(),
+              "a map that is not this matrix's is not used");
+        nazg::SavedLayerColours noMap = saved;
+        noMap.ledMatrix.clear();
+        noMap.ledFlags.clear();
+        Check(!offline::LayerColoursModule::For(0x1122334455667788ull, 2, 2, 3, noMap).has_value(),
+              "no map in the file, and a board Nazg does not know: no module");
+        auto elora = offline::LayerColoursModule::For(c_EloraUid, 8, 12, 7, noMap);
+        Check(elora && elora->ToSaved().ledFlags.size() == 74, "the Elora, without a map in its file, has its own");
+    }
+
     void TestReading()
     {
         std::printf("info, map and flags\n");
@@ -181,6 +230,7 @@ int main()
     ConfigureCrtReporting();
 
     TestOnlyKnownBoards();
+    TestMapFromTheFile();
     TestReading();
     TestWriting();
     TestRepaint();

@@ -61,25 +61,51 @@ namespace nazg::offline
     std::optional<LayerColoursModule> LayerColoursModule::For(uint64_t uid, size_t layers, size_t rows, size_t columns,
                                                               const std::optional<SavedLayerColours>& saved)
     {
-        if (uid != c_EloraUid || rows != c_EloraRows || columns != c_EloraColumns || layers == 0 || layers > 255)
+        if (layers == 0 || layers > 255)
             return std::nullopt;
 
         LayerColoursModule module;
         module.m_Rows    = rows;
         module.m_Columns = columns;
 
+        // The map: the file's own when it has one that fits this matrix, else a board Nazg knows.
+        const bool fileMap = saved && !saved->ledMatrix.empty() && !saved->ledFlags.empty() &&
+                             saved->ledMatrix.size() == rows &&
+                             std::all_of(saved->ledMatrix.begin(), saved->ledMatrix.end(),
+                                         [&](const std::vector<uint8_t>& row) { return row.size() == columns; });
+        if (fileMap)
+        {
+            module.m_Matrix = saved->ledMatrix;
+            module.m_Flags  = saved->ledFlags;
+        }
+        else if (uid == c_EloraUid && rows == c_EloraRows && columns == c_EloraColumns)
+        {
+            module.m_Matrix.assign(rows, std::vector<uint8_t>(columns, c_NoLed));
+            for (size_t row = 0; row < rows; ++row)
+                for (size_t column = 0; column < columns; ++column)
+                    module.m_Matrix[row][column] = c_EloraMatrix[row][column];
+            for (size_t led = 0; led < c_EloraLeds; ++led)
+                module.m_Flags.push_back(EloraFlag(led));
+        }
+        else
+            return std::nullopt;
+
+        const size_t leds = module.m_Flags.size();
+        if (leds == 0 || leds > 255)
+            return std::nullopt;
+
         module.m_Palette.resize(c_PaletteSize);
         for (size_t entry = 0; entry < c_PaletteSize; ++entry)
             for (size_t part = 0; part < 3; ++part)
                 module.m_Palette[entry][part] = c_DefaultPalette[entry][part];
-        module.m_Table.assign(layers, std::vector<uint8_t>(c_EloraLeds, static_cast<uint8_t>(c_OffSlot)));
+        module.m_Table.assign(layers, std::vector<uint8_t>(leds, static_cast<uint8_t>(c_OffSlot)));
 
         if (saved)
         {
             for (size_t entry = 0; entry < c_PaletteSize && entry < saved->palette.size(); ++entry)
                 module.m_Palette[entry] = saved->palette[entry];
             for (size_t layer = 0; layer < layers && layer < saved->table.size(); ++layer)
-                for (size_t led = 0; led < c_EloraLeds && led < saved->table[layer].size(); ++led)
+                for (size_t led = 0; led < leds && led < saved->table[layer].size(); ++led)
                     module.m_Table[layer][led] = saved->table[layer][led] & 0x0F;
             module.m_Enabled = saved->enabled.value_or(false);
         }
@@ -92,6 +118,8 @@ namespace nazg::offline
         out.palette = m_Palette;
         out.table   = m_Table;
         out.enabled = m_Enabled;
+        out.ledMatrix = m_Matrix;
+        out.ledFlags  = m_Flags;
         return out;
     }
 
@@ -109,7 +137,7 @@ namespace nazg::offline
         case 0x00:   // Info
             data[3] = c_Format;
             data[4] = static_cast<uint8_t>(m_Table.size());
-            data[5] = static_cast<uint8_t>(c_EloraLeds);
+            data[5] = static_cast<uint8_t>(m_Flags.size());
             data[6] = static_cast<uint8_t>(c_PaletteSize);
             data[7] = m_Enabled ? 1 : 0;
             data[8] = static_cast<uint8_t>(m_Rows);
@@ -156,7 +184,7 @@ namespace nazg::offline
         case 0x03:   // Read table: [layer][first][count]
         {
             const size_t layer = request[2], first = request[3], count = request[4];
-            if (layer >= m_Table.size() || count == 0 || count > c_MaxTable || first + count > c_EloraLeds)
+            if (layer >= m_Table.size() || count == 0 || count > c_MaxTable || first + count > m_Flags.size())
             {
                 data[2] = c_BadArgs;
                 break;
@@ -171,7 +199,7 @@ namespace nazg::offline
         case 0x04:   // Write table: [layer][first][count][index ...]
         {
             const size_t layer = request[2], first = request[3], count = request[4];
-            if (layer >= m_Table.size() || count == 0 || count > c_MaxTable || first + count > c_EloraLeds)
+            if (layer >= m_Table.size() || count == 0 || count > c_MaxTable || first + count > m_Flags.size())
             {
                 data[2] = c_BadArgs;
                 break;
@@ -213,14 +241,14 @@ namespace nazg::offline
             data[3] = request[2];
             data[4] = static_cast<uint8_t>(m_Columns);
             for (size_t column = 0; column < m_Columns; ++column)
-                data[5 + column] = c_EloraMatrix[row][column];
+                data[5 + column] = m_Matrix[row][column];
             break;
         }
 
         case 0x07:   // Read flags: [first][count]
         {
             const size_t first = request[2], count = request[3];
-            if (count == 0 || count > c_MaxTable || first + count > c_EloraLeds)
+            if (count == 0 || count > c_MaxTable || first + count > m_Flags.size())
             {
                 data[2] = c_BadArgs;
                 break;
@@ -228,7 +256,7 @@ namespace nazg::offline
             data[3] = request[2];
             data[4] = request[3];
             for (size_t i = 0; i < count; ++i)
-                data[5 + i] = EloraFlag(first + i);
+                data[5 + i] = m_Flags[first + i];
             break;
         }
 
