@@ -42,6 +42,7 @@ namespace nazg
 
         [[nodiscard]] Strip DescribeStrip() const override;
         void                OnStripChosen(size_t entry) override;
+        void                OnStripHovered(std::optional<size_t> entry) override;
 
         void DescribeBoard(BoardDescription& board) override;
         void OnBoardEvents(const BoardDescription& board, const BoardEvents& events) override;
@@ -115,6 +116,7 @@ namespace nazg
         std::vector<PendingWrite> m_Queue;
 
         size_t m_Layer = 0;        // the layer shown and painted
+        std::optional<size_t> m_Peek;   // the layer under the mouse in the strip: shown, as in Keymap, but not painted
         size_t m_Brush = 0;        // the palette entry a click paints with
         size_t m_CopyFrom = 0;     // Copy layer's source
 

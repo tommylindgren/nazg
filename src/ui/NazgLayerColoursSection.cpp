@@ -71,6 +71,12 @@ namespace nazg
         m_Layer = entry;
     }
 
+    // The board shows the hovered layer as if chosen, as Keymap does; a click on a key still paints the chosen one.
+    void LayerColoursSection::OnStripHovered(std::optional<size_t> entry)
+    {
+        m_Peek = entry;
+    }
+
     // ------------------------------------------------------------------------------------------
     // The board.
 
@@ -78,15 +84,16 @@ namespace nazg
     {
         // The keymap's own legends, on the layer chosen, so a key is found by what it does; then each key's
         // face is the colour it will light on that layer.
+        const size_t  shown = m_Peek.value_or(m_Layer);
         const uint8_t keymapLayer =
-            static_cast<uint8_t>(std::min<size_t>(m_Layer, m_Keyboard.keymap.Layers() > 0 ? m_Keyboard.keymap.Layers() - 1 : 0));
+            static_cast<uint8_t>(std::min<size_t>(shown, m_Keyboard.keymap.Layers() > 0 ? m_Keyboard.keymap.Layers() - 1 : 0));
         DescribeLegends(board, m_Keyboard, keymapLayer, m_Legends);
 
         m_KeyLed.assign(board.keys.size(), std::nullopt);
-        if (!m_IsLoaded || m_Layer >= m_Colours.table.size())
+        if (!m_IsLoaded || shown >= m_Colours.table.size())
             return;
 
-        const std::vector<uint8_t>& layer = m_Colours.table[m_Layer];
+        const std::vector<uint8_t>& layer = m_Colours.table[shown];
 
         const auto tint = [&](BoardKey& key, size_t led)
         {
