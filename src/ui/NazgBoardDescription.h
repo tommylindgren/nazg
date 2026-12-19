@@ -176,6 +176,12 @@ namespace nazg
         std::variant<KeycapLegend, SlotLegends> legends;
         Fallthrough                             fallthrough = Fallthrough::None;
 
+        // A key that falls through is drawn as one that does nothing: its face sinks and its legends fade. A section
+        // whose keys are all as real as each other (Layer colours: a transparent key is coloured like any other) can
+        // say so for either part. Nothing in this file sets them.
+        bool keepFace    = false;   // the face is not sunk: it is the section's own colour
+        bool keepLegends = false;   // the legends and the band keep their full strength
+
         // A VIA knob's, set with the legends; none on any other key.
         std::optional<KnobLegend> knob;
 

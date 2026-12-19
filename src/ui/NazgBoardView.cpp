@@ -36,7 +36,8 @@ namespace nazg
 
         // A transparent or KC_NO key: the keycode below, faint, and its mark on a badge in the
         // face's corner (ui-design.md, "Transparent keys").
-        constexpr float c_FaintStrength = 0.28f;
+        constexpr float c_FaintStrength = 0.45f;
+        constexpr float c_FaintStrengthOnDark = 0.65f;
         // The badge of a transparent or KC_NO key: its side and its distance from the face's
         // corner, in key units, and how much of the legend colour is mixed into the face for it.
         constexpr float c_BadgeSize     = 0.24f;
@@ -128,6 +129,24 @@ namespace nazg
             const auto alpha = static_cast<float>((colour >> IM_COL32_A_SHIFT) & 0xFF);
             return (colour & ~IM_COL32_A_MASK) |
                    (static_cast<ImU32>(std::lround(alpha * strength)) << IM_COL32_A_SHIFT);
+        }
+
+        // A faint legend or band: light ink on a dark key loses more to the fade than dark ink on a
+        // light one does (Rico, 2026-12-18: Dark had much less contrast than Light), so it keeps more.
+        ImU32 FadedFaint(ImU32 colour)
+        {
+            const float r = static_cast<float>(colour & 0xFF), g = static_cast<float>((colour >> 8) & 0xFF),
+                        b = static_cast<float>((colour >> 16) & 0xFF);
+            const bool lightInk = 0.299f * r + 0.587f * g + 0.114f * b > 128.0f;
+            return Faded(colour, lightInk ? c_FaintStrengthOnDark : c_FaintStrength);
+        }
+
+        // Whether a face is dark enough that light ink is read on it.
+        bool IsDarkFace(ImU32 colour)
+        {
+            const float r = static_cast<float>(colour & 0xFF), g = static_cast<float>((colour >> 8) & 0xFF),
+                        b = static_cast<float>((colour >> 16) & 0xFF);
+            return 0.299f * r + 0.587f * g + 0.114f * b < 128.0f;
         }
 
         // An outline's colour, breathing on a pulsing key: full, down to 0.15 and back, every 1.1 s
@@ -335,14 +354,14 @@ namespace nazg
 
             // A header in its category's colour, solved for this face; the rest in the legend's.
             // Faint on a transparent or KC_NO key.
-            const bool faint    = key.fallthrough != Fallthrough::None;
+            const bool faint    = key.fallthrough != Fallthrough::None && !key.keepLegends;
             const auto colourOf = [&](LegendInk ink, CommandCategory category)
             {
                 ImU32 colour = BoardColours::Category(category, CategoryUse::Text, key.fill, key.heat)
                                    .value_or(BoardColours::Legend(ink, key.fill));
                 if (dimmed)
                     colour = Over(colour, BoardColours::Dimmed());
-                return faint ? Faded(colour, c_FaintStrength) : colour;
+                return faint ? FadedFaint(colour) : colour;
             };
 
             const ImVec4 clip(p0.x, p0.y, p1.x, p1.y);
@@ -362,6 +381,14 @@ namespace nazg
                 }
                 drawList->AddText(measurer.FontFor(text.weight), measurer.ImGuiSize(text.size), ImVec2(text.x, text.y),
                                   colour, text.text.c_str(), nullptr, 0.0f, &clip);
+                // Light words on a dark key come out thin in the regular weight, thinner than the bold letters
+                // and symbols beside them (Rico, 2026-12-19): drawn again a little to the right, which thickens
+                // the strokes without changing the width the layout measured.
+                if (text.weight == LegendWeight::Regular && text.badgePad <= 0.0f && !faint &&
+                    IsDarkFace(BoardColours::Fill(key.fill, key.heat).face))
+                    drawList->AddText(measurer.FontFor(text.weight), measurer.ImGuiSize(text.size),
+                                      ImVec2(text.x + std::max(0.4f, 0.035f * measurer.ImGuiSize(text.size)), text.y), colour,
+                                      text.text.c_str(), nullptr, 0.0f, &clip);
             }
 
             for (const PlacedWire& wire : primitives.wires)
@@ -700,6 +727,12 @@ namespace nazg
                 ImU32 faceColour = colours.face;
                 if (described.condition != KeyCondition::None)
                     faceColour = Over(faceColour, BoardColours::ConditionTint(described.condition));
+                // A key that does nothing sinks and one that does keeps its edge marked -- lit on a dark face, darker on a
+                // light one -- so the two read apart (Rico, 2026-12-19: Dark had much less contrast than Light).
+                const bool darkFace = IsDarkFace(colours.face);
+                const bool inactive = described.fallthrough != Fallthrough::None && !described.keepFace;
+                if (inactive)
+                    faceColour = Over(faceColour, darkFace ? IM_COL32(0, 0, 0, 110) : IM_COL32(0, 0, 0, 28));
                 FillContour(drawList, face, rounding, WithStates(faceColour, described.marks, hovered));
                 if (described.hatched)
                 {
@@ -712,6 +745,8 @@ namespace nazg
                 {
                     const float border = std::max(1.0f, scale);
                     ImU32       colour = BoardColours::Outline();
+                    if (!inactive)
+                        colour = Over(colour, darkFace ? IM_COL32(255, 255, 255, 90) : IM_COL32(0, 0, 0, 70));
                     if (isDimmed)
                         colour = Over(colour, BoardColours::Dimmed());
                     StrokeContour(drawList, face, rounding, border / 2, border, colour);
@@ -728,8 +763,8 @@ namespace nazg
                                      .value_or(colours.legend);
                     if (isDimmed)
                         band = Over(band, BoardColours::Dimmed());
-                    if (described.fallthrough != Fallthrough::None)
-                        band = Faded(band, c_FaintStrength);
+                    if (described.fallthrough != Fallthrough::None && !described.keepLegends)
+                        band = FadedFaint(band);
                     FillBand(drawList, p0, p1, rounding.outer, BandHeight(unit), band);
                 }
 
@@ -1070,7 +1105,7 @@ namespace nazg
         drawList->AddRect(ImVec2(p0.x + border / 2, p0.y + border / 2), ImVec2(p1.x - border / 2, p1.y - border / 2),
                           BoardColours::Outline(), rounding, 0, border);
 
-        const auto faint = [&](ImU32 colour) { return tile.isFaint ? Faded(colour, c_FaintStrength) : colour; };
+        const auto faint = [&](ImU32 colour) { return tile.isFaint ? FadedFaint(colour) : colour; };
         if (tile.band != CommandCategory::None)
             FillBand(drawList, p0, p1, rounding, c_TileBand * scale,
                      faint(BoardColours::Category(tile.band, CategoryUse::Band, tile.fill, 0.0f).value_or(colours.legend)));
