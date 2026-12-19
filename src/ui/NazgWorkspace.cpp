@@ -632,6 +632,11 @@ namespace nazg
     HeaderAction DrawHeader(const HeaderView& view)
     {
         HeaderAction action;
+
+        // Ctrl+S (Cmd+S on a Mac, which ImGui maps to the same chord) saves an offline board, whatever has the focus.
+        if (view.canSave && !view.isBusy && ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_S, ImGuiInputFlags_RouteGlobal))
+            action.save = true;
+
         if (!ImGui::BeginMenuBar())
             return action;
 
@@ -667,6 +672,14 @@ namespace nazg
 
                 // What the board holds, in a Vial saved layout (.vil) and back -- every board, VIA's too
                 // (ui-design.md, "Saved layouts").
+                // An offline board is a file: Save writes it where it was opened from, with no dialog.
+                if (view.canSave)
+                {
+                    const std::string shortcut = ImGui::GetKeyChordName(ImGuiMod_Ctrl | ImGuiKey_S);
+                    if (ImGui::MenuItem("Save", shortcut.c_str(), false, !view.isBusy))
+                        action.save = true;
+                    ImGui::SetItemTooltip("Writes the changes to %s, the file this was opened from.", view.offlineFile.c_str());
+                }
                 action.saveLayout = ImGui::MenuItem("Save to file...", nullptr, false, view.hasKeyboard && !view.isBusy);
                 action.loadLayout = ImGui::MenuItem("Load from file...", nullptr, false, view.hasKeyboard && !view.isBusy);
                 ImGui::SetItemTooltip("A Vial layout file (.vil): what changes is shown before anything is written.");

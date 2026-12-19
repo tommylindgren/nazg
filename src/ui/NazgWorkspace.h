@@ -70,6 +70,7 @@ namespace nazg
         // place of the lock, in the warning's colour -- it is not a keyboard.
         std::string offlineFile;
         bool        isOfflineModified = false;
+        bool        canSave           = false;   // an offline board with a file to write to: Save, and Ctrl/Cmd+S
 
         // The host layout's id ("german"): a menu after the protocol, with a board open.
         std::string hostLayout;
@@ -81,6 +82,7 @@ namespace nazg
         bool changeDefinition = false;
         bool forgetChoice     = false;
         bool exportDefinition = false;
+        bool save             = false;   // Save: an offline board written to the file it was opened from
         bool saveLayout       = false;   // Save to file...: a Vial saved layout (ui-design.md, "Saved layouts")
         bool loadLayout       = false;   // Load from file...
         bool allKeyboards     = false;

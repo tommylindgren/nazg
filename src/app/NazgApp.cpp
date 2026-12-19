@@ -1237,6 +1237,7 @@ namespace nazg
                 {
                     header.offlineFile       = FileName(m_Board.offlineFile);
                     header.isOfflineModified = m_Board.offline->IsModified();
+                    header.canSave           = !m_Board.offlineFile.empty();
                 }
 
                 // A VIAL_INSECURE build reports itself unlocked and has no combo to unlock with:
@@ -1329,6 +1330,10 @@ namespace nazg
 
         if (action.exportDefinition)
             ExportBoardDefinition();
+
+        // Save: an offline board written to the file it was opened from.
+        if (action.save && !isBusy && m_Board.offline && !m_Board.offlineFile.empty())
+            SaveOfflineFile(m_Board.offlineFile);
 
         // A saved layout: the board's name offered for the file, what a file system refuses left out.
         if ((action.saveLayout || action.loadLayout) && !isBusy && m_Board.keyboard && !m_IsLayoutDialogOpen)
