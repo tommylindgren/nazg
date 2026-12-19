@@ -103,6 +103,7 @@ namespace nazg::offline
         m_KnobRawFirst = m_KnobRaw;
 
         m_HasLayouts          = !m_Definition.layoutLabels.empty();
+        m_Colours = LayerColoursModule::For(m_Uid, m_Layers, m_Rows, m_Columns, m_File.layerColours);
         m_LayoutOptions       = m_File.layoutOptions.value_or(0);
         m_LayoutOptionsFirst  = m_LayoutOptions;
         m_DefinitionStored    = StoreXz(m_DefinitionJson);
@@ -152,6 +153,8 @@ namespace nazg::offline
 
         if (m_HasLayouts && m_LayoutOptions != m_LayoutOptionsFirst)
             out.layoutOptions = m_LayoutOptions;
+        if (m_Colours && m_ColoursEdited)
+            out.layerColours = m_Colours->ToSaved();
         return out;
     }
 
@@ -163,6 +166,17 @@ namespace nazg::offline
     {
         std::vector<uint8_t> data = report;
         data.resize(c_ReportSize, 0);
+
+        // The layer colours module, where the board has one: its own id, answered whole.
+        if (data[0] == 0xB0 && m_Colours)
+        {
+            if (m_Colours->Handle(data))
+            {
+                m_ColoursEdited = true;
+                m_Modified      = true;
+            }
+            return data;
+        }
 
         switch (static_cast<via::Command>(data[0]))
         {

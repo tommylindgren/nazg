@@ -22,12 +22,14 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "adapters/qmk/NazgQmkKeycodes.h"
 #include "adapters/via/NazgKeyboardDefinition.h"
 #include "model/NazgSavedLayout.h"
+#include "offline/NazgOfflineLayerColours.h"
 #include "transport/NazgVirtualDevice.h"
 
 namespace nazg::offline
@@ -82,6 +84,10 @@ namespace nazg::offline
         bool     m_HasLayouts    = false;
         uint32_t m_LayoutOptions = 0;
         uint32_t m_LayoutOptionsFirst = 0;
+        // The layer colours module, for a board whose LED map is known; written back only once edited.
+        std::optional<LayerColoursModule> m_Colours;
+        bool                              m_ColoursEdited = false;
+
         bool     m_Modified      = false;
     };
 }
