@@ -138,6 +138,11 @@ namespace nazg
         if (report.hasLayerColours)
             sections.push_back({ SectionKind::LayerColours, SectionGroup::Board, "Layer colours", Icon::Sparkles });
 
+        // An offline file with no LED map has no module to probe: Layer colours is offered in its place, to be told
+        // the map (ui/NazgLedMapSetupSection.h).
+        else if (report.isOffline)
+            sections.push_back({ SectionKind::LedMapSetup, SectionGroup::Board, "Layer colours", Icon::Sparkles });
+
         // The tools, last -- the matrix view joins them after these, on every board. Device
         // on every board (Rico, 2026-10-18), a keymap-only board's column with it. The Leyden Jar's
         // shows whatever the setting (Rico, 2026-10-17): only its boards answer for it.

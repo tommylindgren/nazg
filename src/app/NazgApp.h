@@ -307,6 +307,8 @@ namespace nazg
 
         // A section changed the board under the others (Section::TakeBoardChanged()): loaded again.
         void ReloadChangedBoard();
+        void HandleLedMapActions();
+        void ApplyLedMap(offline::LedMapImport map);
 
         // Leaving the board -- for another, the list, another definition, or quitting.
         [[nodiscard]] bool HasUnsaved() const;

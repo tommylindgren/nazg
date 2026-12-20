@@ -539,6 +539,26 @@ namespace nazg
             }
     }
 
+    // An offline board's LED map setup asked for something: a file to choose the map from, or the map itself.
+    void App::HandleLedMapActions()
+    {
+        for (const auto& section : m_Board.sections)
+            if (std::optional<Section::LedMapAction> action = section->TakeLedMapAction())
+            {
+                if (action->kind == Section::LedMapAction::Kind::ChooseFile)
+                {
+                    if (!m_IsLayoutDialogOpen)
+                    {
+                        m_ImportIsLedMap = true;
+                        m_Platform.showImportDialog();
+                    }
+                }
+                else
+                    ApplyLedMap(std::move(action->map));
+                return;   // the sections may be gone: the board was opened again
+            }
+    }
+
     // Once: the request that changed it is back, and the leaving asks about what is not written.
     void App::ReloadChangedBoard()
     {
@@ -908,6 +928,16 @@ namespace nazg
             return;
         }
 
+        ApplyLedMap(std::move(map));
+    }
+
+    // The file given the map beside its colours, and the board opened again from it, so the Layer colours section is
+    // planned as on a keyboard that has the module.
+    void App::ApplyLedMap(offline::LedMapImport map)
+    {
+        if (!m_Board.offline || !m_Board.keyboard)
+            return;
+
         SavedLayout       file       = m_Board.offline->ToSavedLayout();
         SavedLayerColours colours    = file.layerColours.value_or(SavedLayerColours{});
         colours.ledMatrix            = std::move(map.matrix);
@@ -1059,6 +1089,7 @@ namespace nazg
         CloseUnpluggedBoard();
         CloseLeftBoard();
         ReloadChangedBoard();
+        HandleLedMapActions();
 
         // A file a section made, to save where the user says: the save dialog Export definition... uses.
         if (!m_IsExportOpen)

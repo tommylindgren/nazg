@@ -19,6 +19,7 @@
 #include "ui/NazgPlaceholderSection.h"
 #include "ui/NazgQmkSettingsSection.h"
 #include "ui/NazgLayerColoursSection.h"
+#include "ui/NazgLedMapSetupSection.h"
 #include "ui/NazgSwitchesSection.h"
 #include "ui/NazgTapDanceSection.h"
 
@@ -66,6 +67,8 @@ namespace nazg
             return std::make_unique<SwitchesSection>(transport, path, keyboard, legends);
         case SectionKind::LayerColours:
             return std::make_unique<LayerColoursSection>(transport, path, keyboard, legends);
+        case SectionKind::LedMapSetup:
+            return std::make_unique<LedMapSetupSection>(keyboard, legends);
         case SectionKind::Device:
             return std::make_unique<DeviceSection>(transport, path, keyboard, legends, context.lock, context.identity,
                                                    context.definitionSource);

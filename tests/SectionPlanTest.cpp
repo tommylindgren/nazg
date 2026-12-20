@@ -145,6 +145,42 @@ namespace
         Check(NamesOf(nazg::PlanSections(keyboard)).size() == 3, "a board that does not answer has none");
     }
 
+    // An offline file with no LED map has no module to probe, so Layer colours stands in as the setup; once the file
+    // has a map the board answers the module and the real section is planned.
+    void TestLedMapSetupOffline()
+    {
+        std::printf("an offline file with and without a LED map\n");
+
+        Keyboard keyboard;
+        keyboard.report.isVial     = true;
+        keyboard.report.isOffline  = true;
+        keyboard.report.macroCount = 0;
+
+        std::vector<PlannedSection> sections = nazg::PlanSections(keyboard);
+        const auto                  setup    = std::find_if(sections.begin(), sections.end(),
+                                                             [](const PlannedSection& section) { return section.kind == SectionKind::LedMapSetup; });
+        Check(setup != sections.end() && setup->name == "Layer colours" && setup->group == SectionGroup::Board,
+              "no LED map: the setup, called Layer colours, in the Board group");
+        Check(std::none_of(sections.begin(), sections.end(),
+                           [](const PlannedSection& section) { return section.kind == SectionKind::LayerColours; }),
+              "and not the real section");
+
+        keyboard.report.hasLayerColours = true;
+        sections                        = nazg::PlanSections(keyboard);
+        Check(std::any_of(sections.begin(), sections.end(),
+                          [](const PlannedSection& section) { return section.kind == SectionKind::LayerColours; }) &&
+                  std::none_of(sections.begin(), sections.end(),
+                               [](const PlannedSection& section) { return section.kind == SectionKind::LedMapSetup; }),
+              "a map in the file: the real Layer colours, no setup");
+
+        Keyboard live;
+        live.report.isVial = true;
+        const std::vector<PlannedSection> liveSections = nazg::PlanSections(live);
+        Check(std::none_of(liveSections.begin(), liveSections.end(),
+                           [](const PlannedSection& section) { return section.kind == SectionKind::LedMapSetup; }),
+              "a keyboard that is there has no setup");
+    }
+
     // NEVEREST 60: VIA's sections, then cipulot's eight menus in the definition's order.
     void TestViaBoardWithMenus()
     {
@@ -229,6 +265,7 @@ int main()
     TestLeydenJarBoard();
     TestKeychronHallEffectBoard();
     TestLayerColoursBoard();
+    TestLedMapSetupOffline();
     TestMenuIcons();
     TestMonograms();
 

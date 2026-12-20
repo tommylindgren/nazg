@@ -356,6 +356,8 @@ set(NAZG_SOURCES
   src/ui/NazgLayerColourPaint.cpp
   src/ui/NazgLayerColoursSection.h
   src/ui/NazgLayerColoursSection.cpp
+  src/ui/NazgLedMapSetupSection.h
+  src/ui/NazgLedMapSetupSection.cpp
   src/ui/NazgSwitchesSection.h
   src/ui/NazgDksEditor.h
   src/ui/NazgDksEditor.cpp

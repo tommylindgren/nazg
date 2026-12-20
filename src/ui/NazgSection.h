@@ -30,6 +30,7 @@
 #include <vector>
 
 #include "model/NazgGameController.h"
+#include "offline/NazgLedMapImport.h"
 #include "ui/NazgBoardDescription.h"
 #include "ui/NazgIcons.h"
 
@@ -181,6 +182,20 @@ namespace nazg
         // (the Device section): true once, and Nazg loads the board again, asking first about
         // changes not written yet.
         [[nodiscard]] virtual bool TakeBoardChanged() { return false; }
+
+        // What an offline board's LED map setup asks of Nazg: a file to choose the map from -- the keyboard's QMK
+        // info.json -- or the map itself, to be given to the file, which the board is then opened again from. Once.
+        struct LedMapAction
+        {
+            enum class Kind
+            {
+                ChooseFile,
+                Apply,
+            };
+            Kind                  kind = Kind::ChooseFile;
+            offline::LedMapImport map;   // with Apply
+        };
+        [[nodiscard]] virtual std::optional<LedMapAction> TakeLedMapAction() { return std::nullopt; }
 
         // A file the section made for the user to save -- the Diagnostics' report: once, and Nazg
         // asks where, as Export definition... does.
