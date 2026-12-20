@@ -186,6 +186,8 @@ set(NAZG_CORE_SOURCES
   src/offline/NazgOfflineBoard.cpp
   src/offline/NazgOfflineLayerColours.h
   src/offline/NazgOfflineLayerColours.cpp
+  src/offline/NazgLedMapImport.h
+  src/offline/NazgLedMapImport.cpp
   src/board/NazgBoardLoad.h
   src/board/NazgBoardLoad.cpp
   src/board/NazgDeviceList.h
@@ -519,6 +521,7 @@ if(NAZG_BUILD_TESTS)
     nazg_add_test(virtual_device     tests/VirtualDeviceTest.cpp)
     nazg_add_test(offline_board      tests/OfflineBoardTest.cpp)
     nazg_add_test(offline_layer_colours tests/OfflineLayerColoursTest.cpp)
+    nazg_add_test(led_map_import tests/LedMapImportTest.cpp)
     nazg_add_test(via_protocol       tests/ViaProtocolTest.cpp)
     nazg_add_test(via_macro          tests/ViaMacroTest.cpp)
     nazg_add_test(vial_protocol      tests/VialProtocolTest.cpp)

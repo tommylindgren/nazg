@@ -71,6 +71,7 @@ namespace nazg
         std::string offlineFile;
         bool        isOfflineModified = false;
         bool        canSave           = false;   // an offline board with a file to write to: Save, and Ctrl/Cmd+S
+        bool        canImportLedMap   = false;   // an offline board that does not know its LEDs: Import LED map...
 
         // The host layout's id ("german"): a menu after the protocol, with a board open.
         std::string hostLayout;
@@ -83,6 +84,7 @@ namespace nazg
         bool forgetChoice     = false;
         bool exportDefinition = false;
         bool save             = false;   // Save: an offline board written to the file it was opened from
+        bool importLedMap     = false;   // Import LED map...: an offline board told which LED sits under which key
         bool saveLayout       = false;   // Save to file...: a Vial saved layout (ui-design.md, "Saved layouts")
         bool loadLayout       = false;   // Load from file...
         bool allKeyboards     = false;

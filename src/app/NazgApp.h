@@ -276,6 +276,7 @@ namespace nazg
         void OnOfflineFileChosen(std::optional<std::string> path);
         [[nodiscard]] std::optional<SavedLayout> ReadOfflineFile(const std::string& path);
         void OnOfflineDefinitionChosen(const std::vector<std::string>& paths);
+        void OnLedMapChosen(const std::vector<std::string>& paths);
         void OpenOfflineBoard(std::vector<uint8_t> definition, SavedLayout file, const std::string& filePath);
         bool SaveOfflineFile(const std::string& path);
         void DrawOfflineDefinitionQuestion();
@@ -385,6 +386,7 @@ namespace nazg
         // on the list; the import dialog is the library's, or the definition an offline file asks for.
         bool m_LayoutOpenIsOffline      = false;
         bool m_ImportIsOfflineDefinition = false;
+        bool m_ImportIsLedMap            = false;   // the import dialog is for an offline board's LED map
 
         struct PendingOffline
         {

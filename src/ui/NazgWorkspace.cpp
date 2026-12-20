@@ -680,6 +680,13 @@ namespace nazg
                         action.save = true;
                     ImGui::SetItemTooltip("Writes the changes to %s, the file this was opened from.", view.offlineFile.c_str());
                 }
+                if (view.canImportLedMap)
+                {
+                    action.importLedMap = ImGui::MenuItem("Import LED map...", nullptr, false, !view.isBusy);
+                    ImGui::SetItemTooltip("This file does not say which LED sits under which key, so its layer colours\n"
+                                          "cannot be painted here. Choose the keyboard's QMK info.json: its\n"
+                                          "rgb_matrix.layout lists the LEDs. The map is saved with the file.");
+                }
                 action.saveLayout = ImGui::MenuItem("Save to file...", nullptr, false, view.hasKeyboard && !view.isBusy);
                 action.loadLayout = ImGui::MenuItem("Load from file...", nullptr, false, view.hasKeyboard && !view.isBusy);
                 ImGui::SetItemTooltip("A Vial layout file (.vil): what changes is shown before anything is written.");

@@ -16,6 +16,7 @@
 #include "adapters/via/NazgKeyboardDefinition.h"
 #include "adapters/via/NazgViaSavedLayout.h"
 #include "adapters/vial/NazgVialSavedLayout.h"
+#include "offline/NazgLedMapImport.h"
 #include "app/NazgFonts.h"
 #include "board/NazgBoardLoad.h"
 #include "board/NazgDeviceList.h"
@@ -704,6 +705,12 @@ namespace nazg
             OnOfflineDefinitionChosen(paths);
             return;
         }
+        if (m_ImportIsLedMap)
+        {
+            m_ImportIsLedMap = false;
+            OnLedMapChosen(paths);
+            return;
+        }
         if (paths.empty() || !m_Library.library)
             return;
 
@@ -878,6 +885,41 @@ namespace nazg
         {
             m_OfflineNote = std::string("Not opened: ") + FileName(paths.front()) + " is no keyboard definition: " + failure.what();
         }
+    }
+
+    // An offline board told its LED map from the keyboard's QMK info.json: the file gets the map beside its colours
+    // and the board is opened again from it, so the Layer colours section is planned as on a keyboard that has it.
+    void App::OnLedMapChosen(const std::vector<std::string>& paths)
+    {
+        if (paths.empty() || !m_Board.offline || !m_Board.keyboard)
+            return;
+
+        const std::optional<std::vector<uint8_t>> bytes = ReadWholeFile(PathFromUtf8(paths.front()));
+        offline::LedMapImport                     map;
+        if (!bytes)
+            map.error = "cannot read " + FileName(paths.front());
+        else
+            map = offline::ParseQmkLedMap(*bytes, m_Board.offline->Rows(), m_Board.offline->Columns());
+        if (!map.IsOk())
+        {
+            m_Board.layoutNote          = "LED map not imported: " + FileName(paths.front()) + " -- " + map.error;
+            m_Board.isLayoutNoteWarning = true;
+            m_Board.layoutNoteAt        = ImGui::GetTime();
+            return;
+        }
+
+        SavedLayout       file       = m_Board.offline->ToSavedLayout();
+        SavedLayerColours colours    = file.layerColours.value_or(SavedLayerColours{});
+        colours.ledMatrix            = std::move(map.matrix);
+        colours.ledFlags             = std::move(map.flags);
+        file.layerColours            = std::move(colours);
+        std::vector<uint8_t> definition = m_Board.offline->DefinitionJson();
+        const std::string    filePath   = m_Board.offlineFile;
+
+        CloseBoard("");
+        OpenOfflineBoard(std::move(definition), std::move(file), filePath);
+        if (m_Board.offline)
+            m_Board.offline->MarkModified();   // the map is a change the file does not hold yet
     }
 
     // The board is the file's stand-in, opened through a path of its own as a keyboard is: the same load, the same
@@ -1238,6 +1280,7 @@ namespace nazg
                     header.offlineFile       = FileName(m_Board.offlineFile);
                     header.isOfflineModified = m_Board.offline->IsModified();
                     header.canSave           = !m_Board.offlineFile.empty();
+                    header.canImportLedMap   = m_Board.keyboard && !m_Board.keyboard->report.hasLayerColours;
                 }
 
                 // A VIAL_INSECURE build reports itself unlocked and has no combo to unlock with:
@@ -1330,6 +1373,13 @@ namespace nazg
 
         if (action.exportDefinition)
             ExportBoardDefinition();
+
+        // An offline board told which LED sits under which key: a file dialog for the keyboard's info.json.
+        if (action.importLedMap && !isBusy && m_Board.offline && !m_IsLayoutDialogOpen)
+        {
+            m_ImportIsLedMap = true;
+            m_Platform.showImportDialog();
+        }
 
         // Save: an offline board written to the file it was opened from.
         if (action.save && !isBusy && m_Board.offline && !m_Board.offlineFile.empty())

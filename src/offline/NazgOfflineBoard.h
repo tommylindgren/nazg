@@ -50,6 +50,11 @@ namespace nazg::offline
         // Whether anything was written since it was opened or last saved.
         [[nodiscard]] bool IsModified() const noexcept { return m_Modified; }
         void               MarkSaved() noexcept { m_Modified = false; }
+        void               MarkModified() noexcept { m_Modified = true; }
+
+        // The matrix the file's keymap covers: what a LED map has to fit.
+        [[nodiscard]] size_t Rows() const noexcept { return m_Rows; }
+        [[nodiscard]] size_t Columns() const noexcept { return m_Columns; }
 
         // What a list and a header say of it.
         [[nodiscard]] const std::string&          Name() const noexcept { return m_Definition.name; }

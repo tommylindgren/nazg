@@ -310,6 +310,30 @@ namespace
         Check(changes.IsEmpty(), "compared with itself: no change");
     }
 
+    // A file whose colours are only a LED map -- what Import LED map... makes of one that had none -- is saved with a
+    // palette and a table beside it, which is what the file format reads colours from.
+    void TestMapOnlyColours()
+    {
+        std::printf("a file with only a LED map for its colours\n");
+
+        nazg::SavedLayout layout = Layout();
+        layout.layerColours.emplace();
+        layout.layerColours->ledMatrix = { { 0, 1 }, { 2, 3 } };
+        layout.layerColours->ledFlags  = { 4, 4, 4, 4 };
+
+        nazg::offline::OfflineBoard board(Definition(), layout);
+        const nazg::SavedLayout     out = board.ToSavedLayout();
+        Check(out.layerColours && out.layerColours->palette.size() == 16 && out.layerColours->table.size() == 2 &&
+                  out.layerColours->table[0].size() == 4,
+              "saved with the firmware's palette and a table of every layer, every LED dark");
+        Check(out.layerColours && out.layerColours->ledMatrix == layout.layerColours->ledMatrix &&
+                  out.layerColours->ledFlags == layout.layerColours->ledFlags,
+              "and the map it was given");
+
+        const nazg::SavedLayout back = vial::ReadSavedLayout(vial::WriteSavedLayout(out), qmk::KeycodeVersion::V0_0_7);
+        Check(back.layerColours.has_value(), "and the file written from it reads back with its colours");
+    }
+
     void TestRefusedFiles()
     {
         std::printf("files that do not belong\n");
@@ -369,6 +393,7 @@ int main()
     TestNotServed();
     TestFileWithDefinition();
     TestReadAsBoard();
+    TestMapOnlyColours();
     TestRefusedFiles();
 
     return TestResult();

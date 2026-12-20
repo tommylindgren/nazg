@@ -153,7 +153,10 @@ namespace nazg::offline
 
         if (m_HasLayouts && m_LayoutOptions != m_LayoutOptionsFirst)
             out.layoutOptions = m_LayoutOptions;
-        if (m_Colours && m_ColoursEdited)
+        // The colours as the module holds them once edited -- or when the file's are not whole: a map imported into a
+        // file that had none is only a map, and a file wants a palette and a table beside it.
+        const bool incomplete = !m_File.layerColours || m_File.layerColours->palette.empty() || m_File.layerColours->table.empty();
+        if (m_Colours && (m_ColoursEdited || incomplete))
             out.layerColours = m_Colours->ToSaved();
         return out;
     }
