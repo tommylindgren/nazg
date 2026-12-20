@@ -99,17 +99,16 @@ namespace nazg
         {
             if (led >= layer.size())
                 return;
-            // A transparent key is coloured like any other here: its legends keep their full strength.
-            key.keepLegends = true;
-            // A black LED is an LED that is off: its key keeps the face it has on Keymap, in every theme, so what
-            // is lit stands out against it. Any other colour is the key's own, and Keymap's sinking of a key that
-            // falls through must not darken it.
+            // A black LED is an LED that is off: its key looks as it does on Keymap, in every theme, so what is lit
+            // stands out against it. Any other colour is the key's own: shown as chosen, on every layer, so neither
+            // Keymap's sinking of a key that falls through nor its dimmed legends may touch it.
             const uint32_t rgb = RgbOf(layer[led]);
             if (std::max({ (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF }) >= 40)
             {
-                key.fill     = KeyFill::Tint;
-                key.tint     = rgb;
-                key.keepFace = true;
+                key.fill        = KeyFill::Tint;
+                key.tint        = rgb;
+                key.keepFace    = true;
+                key.keepLegends = true;
             }
             // A command's header and band are coloured for the theme's faces, not for a colour of the user's.
             if (KeycapLegend* legend = std::get_if<KeycapLegend>(&key.legends))
