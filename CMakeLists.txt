@@ -188,6 +188,7 @@ set(NAZG_CORE_SOURCES
   src/offline/NazgOfflineLayerColours.cpp
   src/offline/NazgLedMapImport.h
   src/offline/NazgLedMapImport.cpp
+  src/offline/NazgLedConfigParse.cpp
   src/board/NazgBoardLoad.h
   src/board/NazgBoardLoad.cpp
   src/board/NazgDeviceList.h

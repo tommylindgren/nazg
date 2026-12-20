@@ -31,4 +31,14 @@ namespace nazg::offline
 
     // `json` is the whole file; `rows` and `columns` the board's matrix.
     [[nodiscard]] LedMapImport ParseQmkLedMap(const std::vector<uint8_t>& json, size_t rows, size_t columns);
+
+    // The same from the firmware's C source, pasted: the `g_led_config` of the board's RGB matrix --
+    //
+    //     led_config_t g_led_config = { { {NO_LED, 31, 32}, {11, 13, 14} },        <- the LED at each matrix position
+    //                                   { {75, 2}, {50, 1}, ... },                 <- where each LED is (not used)
+    //                                   { 2, 2, 4, 4, LED_FLAG_KEYLIGHT, ... } };  <- what each LED is
+    //
+    // Comments and preprocessor lines are skipped; NO_LED and QMK's LED_FLAG_* names are known, joined with `|`.
+    // The matrix must be the board's own: a different size says the paste is for another keyboard.
+    [[nodiscard]] LedMapImport ParseQmkLedConfig(const std::string& source, size_t rows, size_t columns);
 }
