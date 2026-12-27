@@ -19,6 +19,10 @@ namespace nazg
     // The colour QMK makes of hue, saturation and value, 0xRRGGBB.
     [[nodiscard]] uint32_t PackedRgbOf(uint8_t hue, uint8_t saturation, uint8_t value) noexcept;
 
+    // Whether an LED of this colour is lit at all: a black LED is off. The one threshold for both the section and the
+    // review, so a key looks the same in either.
+    [[nodiscard]] bool IsLitColour(uint32_t rgb) noexcept;
+
     // `key` as the LED under it is lit with `rgb`, 0xRRGGBB. A black LED is an LED that is off: its key looks as it
     // does on Keymap, in every theme, so what is lit stands out against it. Any other colour is the key's own, shown
     // as chosen, on every layer, so neither Keymap's sinking of a key that falls through nor its dimmed legends may

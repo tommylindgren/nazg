@@ -21,9 +21,14 @@ namespace nazg
         return (static_cast<uint32_t>(rgb.r) << 16) | (static_cast<uint32_t>(rgb.g) << 8) | rgb.b;
     }
 
+    bool IsLitColour(uint32_t rgb) noexcept
+    {
+        return std::max({ (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF }) >= 40;
+    }
+
     void PaintKey(BoardKey& key, uint32_t rgb)
     {
-        if (std::max({ (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF }) >= 40)
+        if (IsLitColour(rgb))
         {
             key.fill        = KeyFill::Tint;
             key.tint        = rgb;

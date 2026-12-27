@@ -304,8 +304,11 @@ namespace nazg
                 if (const std::optional<uint8_t> led = map.LedAt(geometry.row, geometry.column);
                     led && *led < shown->table[layer].size())
                 {
-                    painted = true;
-                    PaintKey(key, paletteRgb(*shown, shown->table[layer][*led]));
+                    const uint32_t rgb = paletteRgb(*shown, shown->table[layer][*led]);
+                    // A lit LED shows its colour at full strength. An LED that is off is a key like any other that
+                    // does not change: it sinks, so what changes stands out as it does without the colours.
+                    painted = IsLitColour(rgb);
+                    PaintKey(key, rgb);
                     if (other && layer < other->table.size() && *led < other->table[layer].size() &&
                         paletteRgb(*other, other->table[layer][*led]) != paletteRgb(*shown, shown->table[layer][*led]))
                         lit = true;
