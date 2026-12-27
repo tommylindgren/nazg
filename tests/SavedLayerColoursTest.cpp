@@ -215,6 +215,32 @@ namespace
         Check(nazg::OnlyParts(all, 0).IsEmpty(), "nothing");
     }
 
+    void TestLedMapOfAFile()
+    {
+        std::printf("the LED map a file carries\n");
+
+        // Two matrix rows of three, six LEDs: 0, 1 and 5 underglow, 2 to 4 keys.
+        SavedLayerColours colours = SampleColours();
+        colours.ledMatrix         = { { 2, 0xFF, 3 }, { 4, 0xFF, 0xFF } };
+        colours.ledFlags          = { 2, 2, 4, 4, 4, 2 };
+
+        const nazg::layercolours::LedMap map = nazg::LedMapOf(colours);
+        Check(map.LedAt(0, 0) == 2 && map.LedAt(0, 2) == 3 && map.LedAt(1, 0) == 4, "a key's LED, as the file says");
+        Check(!map.LedAt(0, 1).has_value() && !map.LedAt(5, 5).has_value(), "no LED where the file has none, nor outside it");
+        Check(map.UnderglowLeds() == std::vector<uint8_t>({ 0, 1, 5 }), "and the underglow, as for the board's own map");
+
+        // A file saved before the map was kept, or by a board that would not say.
+        Check(nazg::LedMapOf(SampleColours()).matrix.empty(), "a file without a map gives an empty one");
+
+        // It travels with the colours through a .vil.
+        nazg::SavedLayout layout = MakeBoard().board.layout;
+        layout.layerColours      = colours;
+        const nazg::SavedLayout back = vial::ReadSavedLayout(vial::WriteSavedLayout(layout), qmk::KeycodeVersion::V0_0_7);
+        Check(back.layerColours && nazg::LedMapOf(*back.layerColours).LedAt(1, 0) == 4 &&
+                  nazg::LedMapOf(*back.layerColours).UnderglowLeds() == std::vector<uint8_t>({ 0, 1, 5 }),
+              "read back from the file");
+    }
+
     // The firmware's own reply, as the protocol test scripts it.
     void TestWrite()
     {
@@ -296,6 +322,7 @@ int main()
     TestFile();
     TestCompare();
     TestParts();
+    TestLedMapOfAFile();
     TestWrite();
 
     return TestResult();

@@ -22,6 +22,7 @@
 #include <string_view>
 #include <vector>
 
+#include "adapters/layercolours/NazgLayerColoursProtocol.h"
 #include "adapters/vial/NazgVialProtocol.h"
 #include "adapters/vial/NazgVialSavedLayout.h"
 #include "async/NazgTask.h"
@@ -110,6 +111,10 @@ namespace nazg
         inline constexpr uint8_t Colours  = 0x10;
         inline constexpr uint8_t All      = 0x1F;
     }
+
+    // The LED map a saved layout's colours carry, in the protocol's own type: empty where the file has none (saved
+    // before Nazg kept it, or by a board that would not say).
+    [[nodiscard]] layercolours::LedMap LedMapOf(const SavedLayerColours& colours);
 
     // `changes` with every part not in `parts` left out -- what is written is what is chosen.
     [[nodiscard]] LayoutChanges OnlyParts(LayoutChanges changes, uint8_t parts);

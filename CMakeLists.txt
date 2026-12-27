@@ -342,6 +342,8 @@ set(NAZG_SOURCES
   src/ui/NazgLightingSection.cpp
   src/ui/NazgAudioSection.h
   src/ui/NazgAudioSection.cpp
+  src/ui/NazgLayerColourPaint.h
+  src/ui/NazgLayerColourPaint.cpp
   src/ui/NazgLayerColoursSection.h
   src/ui/NazgLayerColoursSection.cpp
   src/ui/NazgSwitchesSection.h

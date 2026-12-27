@@ -13,6 +13,7 @@
 
 #include "transport/NazgDeviceChannel.h"
 #include "ui/NazgBoardDescription.h"
+#include "ui/NazgLayerColourPaint.h"
 #include "ui/NazgLineParts.h"
 #include "ui/NazgSlotParts.h"
 #include "ui/NazgTheme.h"
@@ -190,7 +191,9 @@ namespace nazg
         {
             strip.entries.push_back(std::to_string(layer));
             strip.changed.push_back(std::any_of(Marked().keys.begin(), Marked().keys.end(),
-                                                [&](const KeyChange& key) { return key.layer == layer; }));
+                                                [&](const KeyChange& key) { return key.layer == layer; }) ||
+                                    std::find(Marked().colourLayers.begin(), Marked().colourLayers.end(),
+                                              static_cast<size_t>(layer)) != Marked().colourLayers.end());
         }
         strip.chosen = m_Layer;
         return strip;
@@ -208,6 +211,26 @@ namespace nazg
             m_Peek = static_cast<uint8_t>(*entry);
     }
 
+    // What the board shows of the colours: the file's, or the keyboard's own, when that part is to be loaded and the
+    // file has colours to see. The LED map comes with them -- the file's, else the keyboard's.
+    const SavedLayerColours* SavedLayoutReview::ShownColours() const
+    {
+        if (!(m_Parts & LoadPart::Colours) || !m_File.layerColours)
+            return nullptr;
+        if (!m_ShowKeyboardColours)
+            return &*m_File.layerColours;
+        return m_Board.layout.layerColours ? &*m_Board.layout.layerColours : nullptr;
+    }
+
+    const SavedLayerColours* SavedLayoutReview::OtherColours() const
+    {
+        if (!(m_Parts & LoadPart::Colours) || !m_File.layerColours)
+            return nullptr;
+        if (m_ShowKeyboardColours)
+            return &*m_File.layerColours;
+        return m_Board.layout.layerColours ? &*m_Board.layout.layerColours : nullptr;
+    }
+
     void SavedLayoutReview::DescribeBoard(BoardDescription& board)
     {
         const uint8_t layer = m_Peek.value_or(m_Layer);
@@ -218,6 +241,19 @@ namespace nazg
                 key.marks |= Mark::Dimmed;
             return;
         }
+
+        // The colours, where there are some to show: each key painted as the LED under it is, and the keys whose
+        // colour changes lit like any other change.
+        const SavedLayerColours* shown = ShownColours();
+        const SavedLayerColours* other = OtherColours();
+        const layercolours::LedMap map = shown ? LedMapOf(*shown) : layercolours::LedMap{};
+        const bool colours = shown && !map.matrix.empty() && layer < shown->table.size();
+        const auto paletteRgb = [&](const SavedLayerColours& set, uint8_t index) -> uint32_t
+        {
+            if (index >= set.palette.size())
+                return 0;
+            return PackedRgbOf(set.palette[index][0], set.palette[index][1], set.palette[index][2]);
+        };
 
         // Lit: what changes -- or, a line under the pointer, what it concerns.
         const LayoutChanges& marked = Marked();
@@ -262,13 +298,31 @@ namespace nazg
                                       });
             }
 
+            // Painted by its LED's colour, and lit when that colour is not the other side's.
+            bool painted = false;
+            if (colours && geometry.IsSwitch())
+                if (const std::optional<uint8_t> led = map.LedAt(geometry.row, geometry.column);
+                    led && *led < shown->table[layer].size())
+                {
+                    painted = true;
+                    PaintKey(key, paletteRgb(*shown, shown->table[layer][*led]));
+                    if (other && layer < other->table.size() && *led < other->table[layer].size() &&
+                        paletteRgb(*other, other->table[layer][*led]) != paletteRgb(*shown, shown->table[layer][*led]))
+                        lit = true;
+                }
+
             if (lit)
                 key.marks |= Mark::Highlighted;
             else if (warning)
                 key.marks |= Mark::Warning;
-            else
+            else if (!painted)
                 key.marks |= Mark::Dimmed;
         }
+
+        // The underglow, which has no key: a small one for each LED, under the board.
+        if (colours)
+            AddUnderglowKeys(board, map, [&](uint8_t led)
+                             { return led < shown->table[layer].size() ? paletteRgb(*shown, shown->table[layer][led]) : 0u; });
     }
 
     // --- The panel -------------------------------------------------------------------------------
@@ -532,6 +586,22 @@ namespace nazg
                 Refresh();
             }
             ImGui::EndDisabled();
+        }
+
+        // What the board shows of the colours, to see them before they are loaded.
+        if (m_File.layerColours && (m_Parts & LoadPart::Colours))
+        {
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted("Board shows");
+            ImGui::SameLine();
+            if (ImGui::RadioButton("the colours in the file", !m_ShowKeyboardColours))
+                m_ShowKeyboardColours = false;
+            ImGui::SameLine();
+            ImGui::BeginDisabled(!m_Board.layout.layerColours);
+            if (ImGui::RadioButton("the colours on the keyboard now", m_ShowKeyboardColours))
+                m_ShowKeyboardColours = true;
+            ImGui::EndDisabled();
+            ImGui::SameLine(0.0f, 24.0f);
         }
 
         ImGui::AlignTextToFramePadding();

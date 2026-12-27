@@ -13,6 +13,7 @@
 #include "model/NazgLayerColourScheme.h"
 #include "transport/NazgDeviceChannel.h"
 #include "ui/NazgBoardDescription.h"
+#include "ui/NazgLayerColourPaint.h"
 #include "ui/NazgSlotParts.h"
 #include "ui/NazgTheme.h"
 
@@ -20,10 +21,6 @@ namespace nazg
 {
     namespace
     {
-        // Underglow's keys, under the board: a little smaller than a key, a unit apart.
-        constexpr float c_GlowSize    = 0.75f;
-        constexpr float c_GlowGap     = 0.5f;
-
         void Muted(const char* words)
         {
             ImGui::SameLine();
@@ -97,32 +94,14 @@ namespace nazg
 
         const auto tint = [&](BoardKey& key, size_t led)
         {
-            if (led >= layer.size())
-                return;
-            // A black LED is an LED that is off: its key looks as it does on Keymap, in every theme, so what is lit
-            // stands out against it. Any other colour is the key's own: shown as chosen, on every layer, so neither
-            // Keymap's sinking of a key that falls through nor its dimmed legends may touch it.
-            const uint32_t rgb = RgbOf(layer[led]);
-            if (std::max({ (rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF }) >= 40)
-            {
-                key.fill        = KeyFill::Tint;
-                key.tint        = rgb;
-                key.keepFace    = true;
-                key.keepLegends = true;
-            }
-            // A command's header and band are coloured for the theme's faces, not for a colour of the user's.
-            if (KeycapLegend* legend = std::get_if<KeycapLegend>(&key.legends))
-            {
-                legend->header = {};
-                legend->hold   = {};
-            }
+            if (led < layer.size())
+                PaintKey(key, RgbOf(layer[led]));
         };
 
         // A position the board has no LED for -- a soldered encoder's turns, a module's buttons -- has nothing to
         // paint: left out, so the board shows what lights and the panel keeps its room.
         std::vector<BoardKey>               lit;
         std::vector<std::optional<uint8_t>> litLeds;
-        float minX = 1e9f, maxX = -1e9f, maxY = 0.0f;
         for (BoardKey& key : board.keys)
         {
             if (key.geometry.decal)
@@ -131,42 +110,44 @@ namespace nazg
                 litLeds.push_back(std::nullopt);
                 continue;
             }
+            // A Vial encoder's two turn keys are no cell of the matrix -- the definition gives them none, and their row
+            // and column are only the zeros every key starts with -- so they have no LED to paint.
+            if (key.geometry.encoderIndex >= 0 && key.geometry.encoderDirection >= 0)
+                continue;
             const std::optional<uint8_t> led = m_Map.LedAt(key.geometry.row, key.geometry.column);
             if (!led)
                 continue;
             tint(key, *led);
-            minX = std::min(minX, key.geometry.x);
-            maxX = std::max(maxX, key.geometry.x + key.geometry.width);
-            maxY = std::max(maxY, key.geometry.y + key.geometry.height);
             lit.push_back(std::move(key));
             litLeds.push_back(led);
         }
         board.keys = std::move(lit);
         m_KeyLed   = std::move(litLeds);
 
-        // Underglow has no key: a small one for each LED, under the board, half on each side.
-        const std::vector<uint8_t> glow = m_Map.UnderglowLeds();
-        const size_t               half = (glow.size() + 1) / 2;
-        for (size_t i = 0; i < glow.size(); ++i)
-        {
-            BoardKey key;
-            key.geometry.width  = c_GlowSize;
-            key.geometry.height = c_GlowSize;
-            key.geometry.y      = maxY + c_GlowGap;
-            key.geometry.x      = i < half ? minX + static_cast<float>(i) : maxX - static_cast<float>(glow.size() - i);
-            key[LegendSlot::MiddleCentre].text = std::to_string(i < half ? i + 1 : i - half + 1);
-            tint(key, glow[i]);
-            board.keys.push_back(std::move(key));
-            m_KeyLed.push_back(glow[i]);
-        }
+        // Underglow has no key: a small one for each LED, under the board.
+        for (const uint8_t led : AddUnderglowKeys(board, m_Map, [&](uint8_t glow) { return glow < layer.size() ? RgbOf(layer[glow]) : 0u; }))
+            m_KeyLed.push_back(led);
 
         for (size_t index = 0; index < board.keys.size() && index < m_KeyLed.size(); ++index)
             if (m_KeyLed[index] && m_Selected.count(*m_KeyLed[index]))
                 board.keys[index].marks |= Mark::Selected;
     }
 
-    void LayerColoursSection::OnBoardEvents(const BoardDescription& /*board*/, const BoardEvents& events)
+    void LayerColoursSection::OnBoardEvents(const BoardDescription& board, const BoardEvents& events)
     {
+        // Under the pointer: which LED the key is, and the matrix cell it has -- the underglow's keys have none.
+        if (events.hoveredKey && *events.hoveredKey < m_KeyLed.size() && *events.hoveredKey < board.keys.size() &&
+            m_KeyLed[*events.hoveredKey])
+        {
+            const uint8_t             led      = *m_KeyLed[*events.hoveredKey];
+            const via::DefinitionKey& geometry = board.keys[*events.hoveredKey].geometry;
+            if (m_Map.LedAt(geometry.row, geometry.column) == led)
+                ImGui::SetTooltip("LED %u -- matrix row %u, column %u", static_cast<unsigned>(led),
+                                  static_cast<unsigned>(geometry.row), static_cast<unsigned>(geometry.column));
+            else
+                ImGui::SetTooltip("LED %u -- underglow", static_cast<unsigned>(led));
+        }
+
         const auto ledOf = [&](std::optional<size_t> key) -> std::optional<uint8_t>
         {
             return key && *key < m_KeyLed.size() ? m_KeyLed[*key] : std::nullopt;

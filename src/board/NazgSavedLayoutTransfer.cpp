@@ -91,6 +91,14 @@ namespace nazg
         return count;
     }
 
+    layercolours::LedMap LedMapOf(const SavedLayerColours& colours)
+    {
+        layercolours::LedMap map;
+        map.matrix = colours.ledMatrix;
+        map.flags  = colours.ledFlags;
+        return map;
+    }
+
     LayoutChanges OnlyParts(LayoutChanges changes, uint8_t parts)
     {
         if (!(parts & LoadPart::Keymap))

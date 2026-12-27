@@ -145,6 +145,13 @@ carries the position, not the data: Nazg reads back to see what the firmware hol
   where the firmware has the module, about forty requests more on an Elora. The writing is palette first, then
   each layer that differs, then the switch, each read back. Compared and written against a scripted board
   (`tests/SavedLayerColoursTest.cpp`), never a real one.
+  **The review shows the colours before anything is written** (user, 2026-12-27: they could not be seen until
+  imported, to decide whether to import them): with the Layer colours part ticked, the board draws the file's colours
+  for the layer chosen -- each key painted as the LED under it, by the LED map the file carries, with the underglow
+  under the board -- the keys whose colour would change lit like any other change, and a dot on each layer in the strip
+  where some do. A choice, "Board shows", turns to the keyboard's own colours, for comparing. An LED that is off keeps
+  the key's ordinary look, as in the section (`ui/NazgLayerColourPaint.h`, shared). Seen drawn in a throwaway program
+  from a real file; not clicked through in the application.
 - **Undo and redo** (2026-12-18, asked for): each thing the user does is one step -- a stroke of the mouse
   however many keys it crosses, a fill, a copy of a layer or of the selection, Colour by keymap, a palette colour
   moved from the moment its slider is grabbed -- kept as the state it left (`model/NazgUndoStack.h`, 100 steps,

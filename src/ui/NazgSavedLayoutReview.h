@@ -84,6 +84,11 @@ namespace nazg
         void       Compare();
         void       Refresh();     // what is shown and written: the changes of the parts chosen
         void       DrawParts();   // the choice of what to load
+
+        // The colours the board draws, when the file has any to show: the file's, or the keyboard's own for
+        // comparing -- with the LED map that says which LED is under which key.
+        [[nodiscard]] const SavedLayerColours* ShownColours() const;
+        [[nodiscard]] const SavedLayerColours* OtherColours() const;
         [[nodiscard]] bool IsOtherKeyboard() const;
         [[nodiscard]] bool IsLocked() const;
 
@@ -110,6 +115,7 @@ namespace nazg
         LayoutChanges m_Changes;   // everything the file differs in
         LayoutChanges m_Shown;     // of it, the parts chosen: marked on the board, and what Apply writes
         uint8_t       m_Parts = LoadPart::All;
+        bool          m_ShowKeyboardColours = false;   // the board shows the keyboard's colours, not the file's
         Keyboard      m_Preview;
         WriteProgress m_Progress;
         std::string   m_Failure;   // a read or write that failed
