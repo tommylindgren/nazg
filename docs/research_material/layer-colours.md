@@ -1,7 +1,44 @@
 # Layer colours -- a colour for every key on every layer
 
-**Status, 2026-12-17: written and compiled on both sides; nothing has run on a board, and the section
-has not been seen on a screen.** The firmware is the userspace keymap `vial_layer_colours` (branch
+## How it fits together
+
+Nazg alone cannot light a key by layer: the board has to do it, so the feature has two halves that meet at
+one command.
+
+```
+ Nazg (this repository)                        the keyboard (QMK / Vial firmware)
+ ----------------------                        ----------------------------------
+ Layer colours section  --- HID, id 0xB0 --->  layer colours module (layer_colours.c)
+   paints, undo, copy      read / write          palette (16 colours) + a table:
+                           palette and table     layer x LED -> palette index, kept in EEPROM
+                                                 each frame: the active layer's colour on every LED
+ .vil file ("nazg" object)
+   saves and loads the colours  ---------------  (written to / read from the board by the same commands)
+
+ Offline board (no keyboard)
+   a virtual device answering the same commands from the .vil file; the LED map comes from the file,
+   a QMK info.json or a pasted g_led_config (added by the offline board PR: offline-boards.md)
+```
+
+- **The firmware module is required.** A board without it answers `0xFF` to the probe and Nazg shows no Layer
+  colours section; nothing else changes for that board.
+- **The module lives in a QMK userspace, not in QMK or vial-qmk**, and is a copy a keymap includes
+  (`layer_colours.c` / `.h` beside the keymap, built in through its `rules.mk`; see the two examples below). Proposing it to QMK or vial-qmk is a separate step, once the wire format below is settled.
+- **Two examples that work**, both splitkb boards, flashed one file per half:
+  - Halcyon Elora: [`vial_layer_colours`](https://github.com/tommylindgren/qmk_userspace/tree/layer-lights/keyboards/splitkb/halcyon/elora/keymaps/vial_layer_colours)
+    (branch `layer-lights`)
+  - Aurora Sofle V2 with Liatris controllers: [`vial_liatris`](https://github.com/tommylindgren/qmk_userspace/tree/sofle-v2-liatris/keyboards/splitkb/aurora/sofle_v2/keymaps/vial_liatris)
+    (branch `sofle-v2-liatris`; its `README.md` has the build options)
+- **A split board needs `SPLIT_LAYER_STATE_ENABLE`** in the keymap's `config.h`, or the half without USB stays on
+  layer 0. The Elora gets it from the Halcyon module code; the Sofle's keymap has to say it.
+- **Where to read next:** the command and the storage below; saving in the `.vil`: vil-files.md; the offline
+  board: offline-boards.md (added by the offline board PR).
+
+**Status, 2026-12-27: working on two real boards** (an Elora and a Sofle V2: painted from Nazg, saved to and
+loaded from a `.vil`, the layer following to the other half). Only boards from one vendor have been tried.
+The notes below keep the order they were written in, so some say "never run" of what has run since.
+
+**Written 2026-12-17, before either side existed.** The firmware is the userspace keymap `vial_layer_colours` (branch
 `layer-lights`); Nazg's side is `adapters/layercolours` (tested against a scripted board, 39 checks,
 the bytes the firmware's source gives), `ui/NazgLayerColoursSection.*`, and a new `KeyFill::Tint` in
 the board renderer, a key's own colour. Asked for by a user with a
