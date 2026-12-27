@@ -215,6 +215,49 @@ namespace
         Check(nazg::OnlyParts(all, 0).IsEmpty(), "nothing");
     }
 
+    void TestChoosingLayers()
+    {
+        std::printf("choosing which layers' colours to load\n");
+
+        // The board holds SampleColours(); the file differs in palette entry 3 and in both layers.
+        Fixture fixture        = MakeBoard();
+        nazg::SavedLayout file = fixture.board.layout;
+        file.layerColours      = SampleColours(99, 5);
+        file.layerColours->table[0][0] = 7;   // layer 0 differs too
+        const nazg::LayoutChanges all = nazg::CompareWithBoard(fixture.board, file, fixture.keyboard);
+        Check(all.colourLayers == std::vector<size_t>({ 0, 1 }) && all.colourPalette == std::vector<size_t>({ 3 }),
+              "the file changes both layers and a palette entry");
+
+        nazg::ColourChoice onlyLayer0;
+        onlyLayer0.layers = 0x1;
+        const nazg::LayoutChanges chosen = nazg::OnlyChosen(all, nazg::LoadPart::All, onlyLayer0);
+        Check(chosen.colourLayers == std::vector<size_t>({ 0 }) && chosen.colourPalette == std::vector<size_t>({ 3 }),
+              "only layer 0 chosen: layer 1 is left out, the palette stays");
+        Check(nazg::CountOf(chosen, nazg::LoadPart::Colours) == 2 + (chosen.colourEnabled ? 1 : 0), "and counted so");
+
+        nazg::ColourChoice noPalette;
+        noPalette.palette = false;
+        Check(nazg::OnlyChosen(all, nazg::LoadPart::All, noPalette).colourPalette.empty() &&
+                  nazg::OnlyChosen(all, nazg::LoadPart::All, noPalette).colourLayers.size() == 2,
+              "without the palette, the layers are still loaded");
+        Check(nazg::OnlyChosen(all, nazg::LoadPart::Keymap, onlyLayer0).colourLayers.empty(), "a part not chosen takes its colours with it");
+        Check(nazg::ColourChoice{}.HasLayer(0) && nazg::ColourChoice{}.HasLayer(31) && !onlyLayer0.HasLayer(1), "every layer by default");
+
+        // What the keyboard would hold.
+        const SavedLayerColours after = nazg::ColoursAfter(*fixture.board.layout.layerColours, *file.layerColours, chosen);
+        Check(after.palette == file.layerColours->palette, "the palette is the file's");
+        Check(after.table[0] == file.layerColours->table[0], "layer 0 is the file's");
+        Check(after.table[1] == fixture.board.layout.layerColours->table[1], "layer 1 is as the keyboard has it");
+        Check(after.enabled == fixture.board.layout.layerColours->enabled || chosen.colourEnabled, "and the switch as chosen");
+
+        // The palette changes layer 1 too, which is not loaded: it uses entry 3.
+        Check(nazg::LayersChangedByPalette(*fixture.board.layout.layerColours, chosen) == std::vector<size_t>({ 1 }),
+              "layer 1, not loaded, still changes with the palette: it is named");
+        Check(nazg::LayersChangedByPalette(*fixture.board.layout.layerColours, nazg::OnlyChosen(all, nazg::LoadPart::All, noPalette)).empty(),
+              "none when the palette is not loaded");
+        Check(nazg::LayersChangedByPalette(*fixture.board.layout.layerColours, all).empty(), "none when every layer is loaded");
+    }
+
     void TestLedMapOfAFile()
     {
         std::printf("the LED map a file carries\n");
@@ -322,6 +365,7 @@ int main()
     TestFile();
     TestCompare();
     TestParts();
+    TestChoosingLayers();
     TestLedMapOfAFile();
     TestWrite();
 

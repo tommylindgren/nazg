@@ -154,7 +154,12 @@ namespace nazg
     // What the user chose to load, of all the file differs in: marked on the board, shown as the preview, written.
     void SavedLayoutReview::Refresh()
     {
-        m_Shown = OnlyParts(m_Changes, m_Parts);
+        m_Shown = OnlyChosen(m_Changes, m_Parts, Choice());
+
+        // The keyboard's colours as they will be: what the board shows of "the colours in the file".
+        m_Result.reset();
+        if (m_File.layerColours && m_Board.layout.layerColours)
+            m_Result = ColoursAfter(*m_Board.layout.layerColours, *m_File.layerColours, m_Shown);
 
         // The preview: the board as the file would leave it.
         m_Preview = m_Keyboard;
@@ -218,7 +223,7 @@ namespace nazg
         if (!(m_Parts & LoadPart::Colours) || !m_File.layerColours)
             return nullptr;
         if (!m_ShowKeyboardColours)
-            return &*m_File.layerColours;
+            return m_Result ? &*m_Result : &*m_File.layerColours;   // the keyboard as it will be
         return m_Board.layout.layerColours ? &*m_Board.layout.layerColours : nullptr;
     }
 
@@ -227,7 +232,7 @@ namespace nazg
         if (!(m_Parts & LoadPart::Colours) || !m_File.layerColours)
             return nullptr;
         if (m_ShowKeyboardColours)
-            return &*m_File.layerColours;
+            return m_Result ? &*m_Result : &*m_File.layerColours;
         return m_Board.layout.layerColours ? &*m_Board.layout.layerColours : nullptr;
     }
 
@@ -558,6 +563,95 @@ namespace nazg
         ImGui::EndTable();
     }
 
+    // Of the layer colours: which layers, and the palette. A layer the file does not change is dimmed -- there is
+    // nothing to choose.
+    void SavedLayoutReview::DrawColourChoice()
+    {
+        if (!(m_Parts & LoadPart::Colours) || !m_File.layerColours || m_Changes.colourLayers.empty())
+            return;
+
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("Colours of layers");
+        for (size_t layer = 0; layer < m_File.layerColours->table.size() && layer < 32; ++layer)
+        {
+            const bool differs = std::find(m_Changes.colourLayers.begin(), m_Changes.colourLayers.end(), layer) !=
+                                 m_Changes.colourLayers.end();
+            ImGui::SameLine();
+            ImGui::PushID(static_cast<int>(layer));
+            ImGui::BeginDisabled(!differs);
+            const bool chosen = (m_ColourLayers >> layer) & 1u;
+            if (ImGui::Selectable(std::to_string(layer).c_str(), chosen && differs, 0,
+                                  ImVec2(ImGui::GetFrameHeight(), ImGui::GetFrameHeight())))
+            {
+                m_ColourLayers ^= (1u << layer);
+                Refresh();
+            }
+            ImGui::EndDisabled();
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip(differs ? "Layer %zu: load the file's colours for it" : "Layer %zu: the file's colours are the keyboard's already",
+                                  layer);
+            ImGui::PopID();
+        }
+        ImGui::SameLine();
+        if (ImGui::SmallButton("all"))
+        {
+            m_ColourLayers = 0xFFFFFFFFu;
+            Refresh();
+        }
+        ImGui::SameLine();
+        if (ImGui::SmallButton("none"))
+        {
+            m_ColourLayers = 0;
+            Refresh();
+        }
+
+        // The palette is every layer's: its entries, not colours, are what a layer holds.
+        ImGui::SameLine(0.0f, 24.0f);
+        ImGui::BeginDisabled(m_Changes.colourPalette.empty());
+        if (ImGui::Checkbox(("the palette (" + std::to_string(m_Changes.colourPalette.size()) + ")").c_str(), &m_ColourPalette))
+            Refresh();
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("The 16 colours every layer draws from. Loaded without it, a layer uses the keyboard's own colours for the "
+                              "file's entries; loaded with it, layers not loaded change colour too.");
+    }
+
+    // What the file changes that is not loaded.
+    std::string SavedLayoutReview::LeftBehind() const
+    {
+        struct Part
+        {
+            uint8_t     bit;
+            const char* name;
+        };
+        static const Part c_Parts[] = { { LoadPart::Keymap, "the keymap and knobs" },
+                                        { LoadPart::Macros, "the macros" },
+                                        { LoadPart::Features, "the tap dances, combos, key overrides and alt repeat keys" },
+                                        { LoadPart::Settings, "the QMK settings" } };
+        std::vector<std::string> what;
+        for (const Part& part : c_Parts)
+            if (CountOf(m_Changes, part.bit) > 0 && !(m_Parts & part.bit))
+                what.push_back(part.name);
+
+        if (CountOf(m_Changes, LoadPart::Colours) > 0)
+        {
+            if (!(m_Parts & LoadPart::Colours))
+                what.push_back("the layer colours");
+            else
+            {
+                std::vector<std::string> layers;
+                for (size_t layer : m_Changes.colourLayers)
+                    if (std::find(m_Shown.colourLayers.begin(), m_Shown.colourLayers.end(), layer) == m_Shown.colourLayers.end())
+                        layers.push_back(std::to_string(layer));
+                if (!layers.empty())
+                    what.push_back(std::string("the colours of ") + (layers.size() == 1 ? "layer " : "layers ") + JoinNames(layers));
+                if (!m_Changes.colourPalette.empty() && m_Shown.colourPalette.empty())
+                    what.push_back("the palette");
+            }
+        }
+        return JoinNames(what);
+    }
+
     // What to load: each part of the file by itself, all of them by default, or one of the common choices. A
     // part the file changes nothing in is dimmed -- there is nothing to choose.
     void SavedLayoutReview::DrawParts()
@@ -590,6 +684,8 @@ namespace nazg
             }
             ImGui::EndDisabled();
         }
+
+        DrawColourChoice();
 
         // What the board shows of the colours, to see them before they are loaded.
         if (m_File.layerColours && (m_Parts & LoadPart::Colours))
@@ -646,6 +742,36 @@ namespace nazg
             ColouredText(PanelColour::Warning, "Nazg cannot read %s: %s -- left as the board has %s.",
                          unreadable == 1 ? "one value" : "some values", JoinNames(what).c_str(),
                          unreadable == 1 ? "it" : "them");
+        }
+
+        // The palette is shared: loaded, it recolours layers that are not; left out, it recolours the file's.
+        if (m_Stage == Stage::Review && m_File.layerColours && m_Board.layout.layerColours && (m_Parts & LoadPart::Colours))
+        {
+            const std::vector<size_t> affected = LayersChangedByPalette(*m_Board.layout.layerColours, m_Shown);
+            if (!affected.empty())
+            {
+                std::vector<std::string> names;
+                for (size_t layer : affected)
+                    names.push_back(std::to_string(layer));
+                ColouredText(PanelColour::Warning, "The palette's new colours also change %s %s, which you are not loading.",
+                             affected.size() == 1 ? "layer" : "layers", JoinNames(names).c_str());
+            }
+            if (!m_ColourPalette && !m_Changes.colourPalette.empty() && !m_Shown.colourLayers.empty())
+                ColouredText(PanelColour::Warning, "Without the palette, the layers you load use the keyboard's own colours for the "
+                                                   "file's entries: they will not look as in the file.");
+        }
+
+        // What is left out stays as the keyboard has it, so the keyboard stops matching the file.
+        if (const std::string behind = LeftBehind(); !behind.empty())
+        {
+            if (m_Stage == Stage::Written && m_Failure.empty())
+                ColouredText(PanelColour::Warning, "Not loaded: %s. The keyboard now differs from %s: if it is saved over that "
+                                                   "file, the file loses %s. Save it under a new name.",
+                             behind.c_str(), m_FileName.c_str(), behind.c_str());
+            else if (m_Stage == Stage::Review)
+                ColouredText(PanelColour::Muted, "Left out: %s. It stays as the keyboard has it, so the keyboard will differ from %s: "
+                                                 "save it under a new name afterwards, not over the file.",
+                             behind.c_str(), m_FileName.c_str());
         }
 
         if (m_Stage == Stage::Review && IsLocked() && NeedsUnlock())

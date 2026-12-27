@@ -152,6 +152,13 @@ carries the position, not the data: Nazg reads back to see what the firmware hol
   where some do. A choice, "Board shows", turns to the keyboard's own colours, for comparing. An LED that is off keeps
   the key's ordinary look, as in the section (`ui/NazgLayerColourPaint.h`, shared). Seen drawn in a throwaway program
   from a real file; not clicked through in the application.
+  **Which layers to load** (user, 2026-12-27): under the parts, a toggle for each layer the file's colours change (a
+  layer already equal is dimmed), "all" and "none", and a box for the palette (`ColourChoice`, `OnlyChosen()`). The board
+  then shows the keyboard as it will be once loaded (`ColoursAfter()`), the layers loaded from the file and the rest as the
+  keyboard has them. **The palette is every layer's**: loaded, it recolours a layer that is not loaded, which is named
+  (`LayersChangedByPalette()`); left out, the layers loaded use the keyboard's own colours for the file's entries, and
+  that is said. What is left out stays as the keyboard has it, so the keyboard stops matching the file: the review
+  says to save it under a new name, not over the file, and says it again once written.
 - **Undo and redo** (2026-12-18, asked for): each thing the user does is one step -- a stroke of the mouse
   however many keys it crosses, a fill, a copy of a layer or of the selection, Colour by keymap, a palette colour
   moved from the moment its slider is grabbed -- kept as the state it left (`model/NazgUndoStack.h`, 100 steps,

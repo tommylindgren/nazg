@@ -119,6 +119,28 @@ namespace nazg
     // `changes` with every part not in `parts` left out -- what is written is what is chosen.
     [[nodiscard]] LayoutChanges OnlyParts(LayoutChanges changes, uint8_t parts);
 
+    // What of the layer colours a user chose to load: which layers, and the palette. All by default. The palette is
+    // shared by every layer, so loading it changes how a layer not loaded looks: see LayersChangedByPalette().
+    struct ColourChoice
+    {
+        uint32_t layers  = 0xFFFFFFFFu;   // a bit for each layer, the lowest for layer 0
+        bool     palette = true;
+
+        [[nodiscard]] bool HasLayer(size_t layer) const noexcept { return layer < 32 && ((layers >> layer) & 1u) != 0; }
+    };
+
+    // `changes` of the parts in `parts`, and of the colours only those `colours` chose.
+    [[nodiscard]] LayoutChanges OnlyChosen(LayoutChanges changes, uint8_t parts, const ColourChoice& colours);
+
+    // The colours the keyboard would hold once `chosen` is written: its own, with the palette, the layers and the switch
+    // that `chosen` changes taken from the file. For showing the board as it will be.
+    [[nodiscard]] SavedLayerColours ColoursAfter(const SavedLayerColours& board, const SavedLayerColours& file,
+                                                 const LayoutChanges& chosen);
+
+    // The layers `chosen` does not load whose colours still change, because they use a palette entry it does: they are
+    // painted with entries, not colours.
+    [[nodiscard]] std::vector<size_t> LayersChangedByPalette(const SavedLayerColours& board, const LayoutChanges& chosen);
+
     // How many writes one part takes in `changes`.
     [[nodiscard]] size_t CountOf(const LayoutChanges& changes, uint8_t part) noexcept;
 

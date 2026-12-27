@@ -91,6 +91,51 @@ namespace nazg
         return count;
     }
 
+    LayoutChanges OnlyChosen(LayoutChanges changes, uint8_t parts, const ColourChoice& colours)
+    {
+        changes = OnlyParts(std::move(changes), parts);
+        std::erase_if(changes.colourLayers, [&](size_t layer) { return !colours.HasLayer(layer); });
+        if (!colours.palette)
+            changes.colourPalette.clear();
+        return changes;
+    }
+
+    SavedLayerColours ColoursAfter(const SavedLayerColours& board, const SavedLayerColours& file, const LayoutChanges& chosen)
+    {
+        SavedLayerColours after = board;
+        // The palette is written whole when any entry of it differs.
+        if (!chosen.colourPalette.empty())
+            after.palette = file.palette;
+        for (size_t layer : chosen.colourLayers)
+            if (layer < after.table.size() && layer < file.table.size())
+                after.table[layer] = file.table[layer];
+        if (chosen.colourEnabled)
+            after.enabled = chosen.colourEnabled;
+        if (after.ledMatrix.empty())
+        {
+            after.ledMatrix = file.ledMatrix;
+            after.ledFlags  = file.ledFlags;
+        }
+        return after;
+    }
+
+    std::vector<size_t> LayersChangedByPalette(const SavedLayerColours& board, const LayoutChanges& chosen)
+    {
+        std::vector<size_t> layers;
+        if (chosen.colourPalette.empty())
+            return layers;
+        for (size_t layer = 0; layer < board.table.size(); ++layer)
+        {
+            if (std::find(chosen.colourLayers.begin(), chosen.colourLayers.end(), layer) != chosen.colourLayers.end())
+                continue;   // loaded: it takes the file's whole
+            const bool usesAChangedEntry = std::any_of(board.table[layer].begin(), board.table[layer].end(), [&](uint8_t entry)
+                                                       { return std::find(chosen.colourPalette.begin(), chosen.colourPalette.end(), entry) != chosen.colourPalette.end(); });
+            if (usesAChangedEntry)
+                layers.push_back(layer);
+        }
+        return layers;
+    }
+
     layercolours::LedMap LedMapOf(const SavedLayerColours& colours)
     {
         layercolours::LedMap map;
