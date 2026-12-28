@@ -46,6 +46,8 @@ namespace
         std::printf("what is refused\n");
         Check(!offline::ParseQmkLedMap(Bytes("not json"), 2, 3).IsOk(), "text that is not JSON");
         Check(!offline::ParseQmkLedMap(Bytes(R"({"keyboard_name":"x"})"), 2, 3).IsOk(), "a file with no rgb_matrix.layout");
+        Check(offline::ParseQmkLedMap(Bytes(R"({"keyboard_name":"x"})"), 2, 3).error.find("keyboard.json") != std::string::npos,
+              "its refusal names keyboard.json too");
         Check(!offline::ParseQmkLedMap(Bytes(R"({"rgb_matrix":{"layout":[]}})"), 2, 3).IsOk(), "a layout of no LEDs");
 
         const offline::LedMapImport outside =

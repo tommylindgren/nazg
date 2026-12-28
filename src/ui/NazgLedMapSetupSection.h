@@ -5,7 +5,7 @@
 // and the firmware knows what a number means -- here there is no firmware. It offers three ways, and hands the
 // map to the file when one is done; the board is then opened again and the real Layer colours section is there.
 //
-//   * Choose the keyboard's QMK info.json (the file dialog is Nazg's: this only asks for it),
+//   * Choose the keyboard's QMK info.json or keyboard.json (the file dialog is Nazg's: this only asks for it),
 //   * Paste the firmware's g_led_config,
 //   * Point them out by hand: LED 0, LED 1 ... each named, its key clicked -- for a board whose LED order is
 //     known (from the source, or the board) but not written anywhere Nazg can read.

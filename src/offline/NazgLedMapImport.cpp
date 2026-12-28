@@ -36,7 +36,7 @@ namespace nazg::offline
 
         if (!document.is_object() || !document.contains("rgb_matrix") || !document["rgb_matrix"].is_object() ||
             !document["rgb_matrix"].contains("layout") || !document["rgb_matrix"]["layout"].is_array())
-            return Fail("it has no rgb_matrix.layout, the list of the keyboard's LEDs -- choose the keyboard's QMK info.json");
+            return Fail("it has no rgb_matrix.layout, the list of the keyboard's LEDs -- choose the keyboard's QMK info.json or keyboard.json that has it (for some boards inside a revision folder, such as rev1/)");
 
         const Json& layout = document["rgb_matrix"]["layout"];
         if (layout.empty())

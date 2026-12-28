@@ -282,8 +282,10 @@ namespace nazg
             return pressed;
         };
 
-        if (card("info", "From info.json", "Choose the keyboard's QMK info.json. Its rgb_matrix.layout lists every LED and the key it sits under.",
-                 "Needs the file: it is in QMK's source for the keyboard.", "Choose info.json..."))
+        if (card("info", "From info.json or keyboard.json",
+                 "Choose the keyboard's QMK info.json or keyboard.json -- the one that has rgb_matrix.layout, which lists every LED "
+                 "and the key it sits under.",
+                 "Needs the file: it is in QMK's source for the keyboard, in a revision folder (rev1/) for some.", "Choose the file..."))
         {
             LedMapAction action;
             action.kind = LedMapAction::Kind::ChooseFile;
